@@ -76,11 +76,21 @@ If VAPID keys are missing, the site still works. In-app notifications continue a
 
 ## Cron and background jobs
 
-`vercel.json` schedules:
+`vercel.json` schedules (Vercel Hobby plan allows only daily cron, so the
+in-file schedule is daily):
 
 ```json
-{ "path": "/api/cron/notifications", "schedule": "*/5 * * * *" }
+{ "path": "/api/cron/notifications", "schedule": "0 0 * * *" }
 ```
+
+For more frequent processing on the Hobby plan, call the endpoint from an
+external cron service (cron-job.org, GitHub Actions, a VPS crontab, etc.):
+
+```bash
+curl -fsS -H "Authorization: Bearer $CRON_SECRET" https://studic.in/api/cron/notifications
+```
+
+Upgrade to Vercel Pro to use `*/5 * * * *` directly.
 
 The worker claims one job at a time with `findOneAndUpdate`, uses a 45-second time budget, retries with exponential backoff and recovers stale locks after five minutes.
 
