@@ -47,10 +47,29 @@ export async function notifyChatMessage(input: ChatNotificationInput) {
   }
 
   await connectDB();
-  const recipients = Array.from(new Set(input.participantIds.map(String)))
+  const isDirect = input.chatKind === "direct";
+  let recipients = Array.from(new Set(input.participantIds.map(String)))
     .filter((id) => id && id !== input.senderId && mongoose.isValidObjectId(id))
     .slice(0, 200);
   if (!recipients.length) return { created: 0, skipped: 0 };
+
+  // Group chats: do not push to members who have not opened the app in a long
+  // time. Direct/personal chats always notify the inactive recipient.
+  if (!isDirect) {
+    const { UserModel } = await import("@/modals/user.model");
+    const activeUsers = await UserModel.find({
+      _id: { $in: recipients.map((id) => new mongoose.Types.ObjectId(id)) },
+      $or: [
+        { lastLoginAt: { $gte: new Date(Date.now() - 30 * 86_400_000) } },
+        { lastLoginAt: null },
+      ],
+    })
+      .select("_id")
+      .lean();
+    const activeSet = new Set(activeUsers.map((row: any) => String(row._id)));
+    recipients = recipients.filter((id) => activeSet.has(id));
+    if (!recipients.length) return { created: 0, skipped: input.participantIds.length };
+  }
 
   const now = new Date();
   const [global, preferences, conversationPreferences, presences] = await Promise.all([
@@ -106,9 +125,10 @@ export async function notifyChatMessage(input: ChatNotificationInput) {
       isChat: true,
       activeConversation,
       lastGroupDeliveryAt: lastPush,
-      cooldownMinutes: Math.max(1, Math.floor(global.chatBatchSeconds / 60)),
+      // Direct/personal chats have no cooldown: every message notifies.
+      cooldownMinutes: isDirect ? 0 : Math.max(1, Math.floor(global.chatBatchSeconds / 60)),
       deliveriesLastHour: 0,
-      maxPerHour: global.chatMaxPerHour,
+      maxPerHour: isDirect ? 1000 : global.chatMaxPerHour,
     });
     if (!decision.inApp && !decision.push) {
       skipped += 1;
@@ -198,13 +218,16 @@ export async function notifyChatMessage(input: ChatNotificationInput) {
 
   if (pushIds.length) {
     const bucket = chatPushBucket(now, global.chatBatchSeconds);
-    // One push job per recipient batch. The bucket key prevents a second push
-    // for the same conversation within the configured batching window.
+    // Direct chats push per message (no batching dedupe). Group chats batch
+    // rapid messages into one push per window.
+    const dedupeKey = isDirect
+      ? `chatpush:${input.chatId}:${input.messageId}`
+      : `chatpush:${input.chatId}:${bucket}`;
     await enqueueJob({
       type: "push.deliver",
       payload: { ids: pushIds.slice(0, 100) },
-      dedupeKey: `chatpush:${input.chatId}:${bucket}`,
-      runAt: new Date(now.getTime() + Math.min(30_000, global.chatBatchSeconds * 500)),
+      dedupeKey,
+      runAt: new Date(now.getTime() + (isDirect ? 5_000 : Math.min(30_000, global.chatBatchSeconds * 500))),
     });
   }
 
