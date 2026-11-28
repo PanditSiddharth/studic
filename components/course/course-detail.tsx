@@ -21,6 +21,7 @@ import { openRazorpayCheckout } from "@/lib/razorpay-checkout";
 import type { ICourse } from "@/modals/course.model";
 import { formatPrice } from "@/components/product/product-card";
 import { cn } from "@/modals/utils";
+import FollowButton from "@/components/notifications/follow-button";
 
 type Access = { signedIn: boolean; owned: boolean; enrolled: boolean; orderStatus: string | null; orderId: string | null; progressPercent: number };
 
@@ -266,6 +267,12 @@ export default function CourseDetail({
                   </Button>
                 )}
               </div>
+
+              {course._id ? (
+                <div className="mt-3">
+                  <FollowButton type="course" targetId={String(course._id)} label={String(course.title || "")} />
+                </div>
+              ) : null}
 
               {course.externalLink ? (
                 <Button asChild variant="outline" className="mt-2 w-full gap-2">

@@ -1,17 +1,23 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import {
+  Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState,
+} from "react";
 import Image from "next/image";
 import {
-  ArrowLeft, CheckCheck, Clock3, Download, ExternalLink, FileText, Info, Loader2, Lock, MessageCircle, Send, ShieldCheck, Trash2, X,
+  AlertCircle, ArrowLeft, Bell, Check, CheckCheck, ChevronDown, Clock3, Copy, Download,
+  ExternalLink, FileText, Info, Loader2, Lock, MessageCircle, Reply, Send, ShieldCheck, Trash2, X,
 } from "lucide-react";
+import { toast } from "react-toastify";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/modals/utils";
-import type { ChatAttachment, ChatMessage, ChatSummary } from "@/modals/chat.model";
+import type { ChatAttachment, ChatMessage, ChatReplyRef, ChatSummary } from "@/modals/chat.model";
 import ChatAvatar from "./chat-avatar";
 import { formatTime, groupMessagesByDay, senderTone } from "./chat-utils";
 import ChatMediaUpload from "./chat-media-upload";
+import ChatNotificationSettings from "./chat-notification-settings";
+import { relativeTime } from "@/lib/notifications/policy";
 
 function AttachmentPreview({ attachment, compact = false }: { attachment: ChatAttachment; compact?: boolean }) {
   if (attachment.kind === "image") {
@@ -43,6 +49,8 @@ function AttachmentPreview({ attachment, compact = false }: { attachment: ChatAt
   );
 }
 
+type PresenceView = { online: boolean; lastSeenAt: string | null; onlineCount?: number } | null;
+
 interface ChatWindowProps {
   chat: ChatSummary | null;
   messages: ChatMessage[];
@@ -50,7 +58,14 @@ interface ChatWindowProps {
   sending: boolean;
   readOnly: boolean;
   currentUserId: string;
-  onSend: (text: string, attachment?: ChatAttachment) => Promise<boolean>;
+  readAt: string | null;
+  presence: PresenceView;
+  hasMore: boolean;
+  loadingOlder: boolean;
+  unreadDividerId: string | null;
+  onSend: (text: string, attachment?: ChatAttachment, replyTo?: ChatReplyRef | null) => Promise<boolean>;
+  onRetry: (message: ChatMessage) => Promise<boolean>;
+  onLoadOlder: () => Promise<void>;
   mediaSettings: { allowMedia: boolean; allowImages: boolean; allowDocuments: boolean };
   allowMemberMedia: boolean;
   allowMemberMessages: boolean;
@@ -60,6 +75,215 @@ interface ChatWindowProps {
   onDelete: (messageId: string) => void;
 }
 
+function MessageBubble({
+  message,
+  own,
+  showSender,
+  isGroup,
+  canModerate,
+  readAt,
+  highlighted,
+  onReply,
+  onDelete,
+  onContextMenu,
+  onScrollToMessage,
+}: {
+  message: ChatMessage;
+  own: boolean;
+  showSender: boolean;
+  isGroup: boolean;
+  canModerate: boolean;
+  readAt: string | null;
+  highlighted: boolean;
+  onReply: (message: ChatMessage) => void;
+  onDelete: (messageId: string) => void;
+  onContextMenu: (event: { clientX: number; clientY: number }, message: ChatMessage) => void;
+  onScrollToMessage: (messageId: string) => void;
+}) {
+  const [offset, setOffset] = useState(0);
+  const touch = useRef<{ x: number; y: number; active: boolean; moved: boolean } | null>(null);
+  const longPress = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const clearLongPress = () => {
+    if (longPress.current) {
+      clearTimeout(longPress.current);
+      longPress.current = null;
+    }
+  };
+
+  const read =
+    Boolean(readAt) &&
+    new Date(readAt as string).getTime() >= new Date(message.createdAt).getTime();
+
+  return (
+    <div
+      id={`message-${message._id}`}
+      className={cn(
+        "flex w-full scroll-mt-24 transition-colors",
+        own ? "justify-end" : "justify-start",
+        highlighted && "rounded-2xl bg-primary/10 ring-2 ring-primary/40"
+      )}
+      onContextMenu={(event) => {
+        event.preventDefault();
+        onContextMenu({ clientX: event.clientX, clientY: event.clientY }, message);
+      }}
+      onTouchStart={(event) => {
+        const point = event.touches[0];
+        touch.current = { x: point.clientX, y: point.clientY, active: true, moved: false };
+        clearLongPress();
+        longPress.current = setTimeout(() => {
+          if (touch.current?.active && !touch.current.moved) {
+            onContextMenu({ clientX: point.clientX, clientY: point.clientY }, message);
+          }
+        }, 550);
+      }}
+      onTouchMove={(event) => {
+        if (!touch.current) return;
+        const point = event.touches[0];
+        const dx = point.clientX - touch.current.x;
+        const dy = point.clientY - touch.current.y;
+        if (Math.abs(dx) > 8 || Math.abs(dy) > 8) {
+          touch.current.moved = true;
+          clearLongPress();
+        }
+        if (Math.abs(dy) > Math.abs(dx)) return;
+        if (dx > 0) setOffset(Math.min(72, dx));
+      }}
+      onTouchEnd={() => {
+        clearLongPress();
+        if (offset > 52) onReply(message);
+        setOffset(0);
+        touch.current = null;
+      }}
+      onTouchCancel={() => {
+        clearLongPress();
+        setOffset(0);
+        touch.current = null;
+      }}
+    >
+      <div className="relative max-w-[86%] sm:max-w-[74%]">
+        {offset > 8 ? (
+          <span
+            className="absolute -left-9 top-1/2 grid h-7 w-7 -translate-y-1/2 place-items-center rounded-full bg-muted text-muted-foreground"
+            style={{ opacity: Math.min(1, offset / 60) }}
+            aria-hidden="true"
+          >
+            <Reply size={14} />
+          </span>
+        ) : null}
+        <div
+          className={cn(
+            "rounded-2xl px-3 py-2 text-sm shadow-sm",
+            own
+              ? "rounded-br-md bg-primary text-primary-foreground"
+              : "rounded-bl-md border bg-card text-foreground",
+            message.clientStatus === "failed" && "ring-1 ring-destructive/60"
+          )}
+          style={{ transform: offset ? `translateX(${offset}px)` : undefined, transition: offset ? "none" : "transform 160ms ease" }}
+        >
+          {showSender && isGroup ? (
+            <p className={cn("mb-0.5 text-[11px] font-semibold", senderTone(message.sender._id))}>
+              {message.sender.name}
+            </p>
+          ) : null}
+
+          {message.replyTo ? (
+            <button
+              type="button"
+              onClick={() => onScrollToMessage(message.replyTo!.messageId)}
+              className={cn(
+                "mb-1.5 flex w-full max-w-full items-stretch gap-2 overflow-hidden rounded-lg border-l-2 px-2 py-1 text-left text-[11px]",
+                own
+                  ? "border-primary-foreground/60 bg-black/10 text-primary-foreground/90"
+                  : "border-primary bg-muted/60 text-muted-foreground"
+              )}
+            >
+              <span className="min-w-0 flex-1">
+                <span className="block truncate font-semibold">{message.replyTo.senderName}</span>
+                <span className="block truncate opacity-80">
+                  {message.replyTo.preview || (message.replyTo.attachmentKind ? "Attachment" : "Message")}
+                </span>
+              </span>
+            </button>
+          ) : null}
+
+          {message.text ? <p className="whitespace-pre-wrap break-words leading-6">{message.text}</p> : null}
+          {message.attachment ? <AttachmentPreview attachment={message.attachment} /> : null}
+
+          <span
+            className={cn(
+              "mt-1 flex items-center justify-end gap-1 text-[10px]",
+              own ? "text-primary-foreground/70" : "text-muted-foreground"
+            )}
+          >
+            {message.clientStatus === "sending" ? (
+              <span className="inline-flex items-center gap-1">
+                Sending <Clock3 size={11} />
+              </span>
+            ) : message.clientStatus === "failed" ? (
+              <span className="inline-flex items-center gap-1 text-destructive">
+                Not sent <AlertCircle size={11} />
+              </span>
+            ) : (
+              <>
+                {formatTime(message.createdAt)}
+                {own ? (read ? <CheckCheck size={12} /> : <Check size={12} />) : null}
+              </>
+            )}
+          </span>
+        </div>
+
+        <div
+          className={cn(
+            "absolute -top-3 flex items-center gap-0.5 rounded-full border bg-background/95 px-1 py-0.5 opacity-0 shadow-sm transition group-hover/message:opacity-100 focus-within:opacity-100",
+            own ? "right-1" : "left-1"
+          )}
+        >
+          {message.clientStatus === "failed" ? (
+            <button
+              type="button"
+              className="rounded-full px-1.5 py-0.5 text-[10px] font-semibold text-destructive"
+              onClick={() => void onReply(message)}
+              aria-label="Reply"
+            >
+              Retry
+            </button>
+          ) : null}
+          <button
+            type="button"
+            className="grid h-5 w-5 place-items-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground"
+            onClick={() => onReply(message)}
+            aria-label="Reply to message"
+            title="Reply"
+          >
+            <Reply size={11} />
+          </button>
+          <button
+            type="button"
+            className="grid h-5 w-5 place-items-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground"
+            onClick={() => void navigator.clipboard?.writeText(message.text).then(() => toast.success("Copied"))}
+            aria-label="Copy message"
+            title="Copy"
+          >
+            <Copy size={11} />
+          </button>
+          {own || canModerate ? (
+            <button
+              type="button"
+              className="grid h-5 w-5 place-items-center rounded-full text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+              onClick={() => onDelete(message._id)}
+              aria-label="Delete message"
+              title="Delete"
+            >
+              <Trash2 size={11} />
+            </button>
+          ) : null}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export default function ChatWindow({
   chat,
   messages,
@@ -67,7 +291,14 @@ export default function ChatWindow({
   sending,
   readOnly,
   currentUserId,
+  readAt,
+  presence,
+  hasMore,
+  loadingOlder,
+  unreadDividerId,
   onSend,
+  onRetry,
+  onLoadOlder,
   mediaSettings,
   allowMemberMedia,
   allowMemberMessages,
@@ -78,24 +309,38 @@ export default function ChatWindow({
 }: ChatWindowProps) {
   const [draft, setDraft] = useState("");
   const [attachment, setAttachment] = useState<ChatAttachment | undefined>();
+  const [replyTarget, setReplyTarget] = useState<ChatReplyRef | null>(null);
+  const [highlightId, setHighlightId] = useState<string | null>(null);
+  const [contextMenu, setContextMenu] = useState<{ x: number; y: number; message: ChatMessage } | null>(null);
+  const [showJump, setShowJump] = useState(false);
+  const [notifyOpen, setNotifyOpen] = useState(false);
+  const [sendWaitSeconds, setSendWaitSeconds] = useState(0);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const activeChatRef = useRef<string | null>(null);
+  const restoreScroll = useRef<{ height: number; top: number } | null>(null);
+  const highlightTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const days = groupMessagesByDay(messages);
-  const [sendWaitSeconds, setSendWaitSeconds] = useState(0);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const element = scrollRef.current;
     if (!element) return;
+    if (restoreScroll.current) {
+      element.scrollTop = element.scrollHeight - restoreScroll.current.height + restoreScroll.current.top;
+      restoreScroll.current = null;
+      return;
+    }
     const firstRender = activeChatRef.current !== chat?._id;
     activeChatRef.current = chat?._id ?? null;
+    const last = messages[messages.length - 1];
+    const ownLatest = last?.sender?._id === currentUserId;
     const nearBottom = element.scrollHeight - element.scrollTop - element.clientHeight < 220;
-    if (firstRender || nearBottom) {
+    if (firstRender || nearBottom || ownLatest) {
       requestAnimationFrame(() => {
         element.scrollTop = element.scrollHeight;
       });
     }
-  }, [chat?._id, messages]);
+  }, [chat?._id, currentUserId, messages]);
 
   useEffect(() => {
     const sendAfter = chat?.moderation?.messageSendAfter;
@@ -106,6 +351,28 @@ export default function ChatWindow({
     return () => clearInterval(timer);
   }, [chat?.moderation?.messageSendAfter]);
 
+  useEffect(() => {
+    if (!contextMenu) return;
+    const close = () => setContextMenu(null);
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") close();
+    };
+    window.addEventListener("click", close);
+    window.addEventListener("scroll", close, true);
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("click", close);
+      window.removeEventListener("scroll", close, true);
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [contextMenu]);
+
+  useEffect(() => {
+    return () => {
+      if (highlightTimer.current) clearTimeout(highlightTimer.current);
+    };
+  }, []);
+
   const resize = () => {
     const element = textareaRef.current;
     if (!element) return;
@@ -113,18 +380,76 @@ export default function ChatWindow({
     element.style.height = `${Math.min(element.scrollHeight, 140)}px`;
   };
 
+  const scrollToMessage = useCallback(
+    async (messageId: string) => {
+      const element = document.getElementById(`message-${messageId}`);
+      if (element) {
+        element.scrollIntoView({ behavior: "smooth", block: "center" });
+        setHighlightId(messageId);
+        if (highlightTimer.current) clearTimeout(highlightTimer.current);
+        highlightTimer.current = setTimeout(() => setHighlightId(null), 1800);
+        return;
+      }
+      if (hasMore) {
+        await onLoadOlder();
+        requestAnimationFrame(() => {
+          const loaded = document.getElementById(`message-${messageId}`);
+          if (loaded) {
+            loaded.scrollIntoView({ behavior: "smooth", block: "center" });
+            setHighlightId(messageId);
+            if (highlightTimer.current) clearTimeout(highlightTimer.current);
+            highlightTimer.current = setTimeout(() => setHighlightId(null), 1800);
+          } else {
+            toast.info("The original message is not loaded or was deleted.");
+          }
+        });
+        return;
+      }
+      toast.info("The original message was deleted or is no longer available.");
+    },
+    [hasMore, onLoadOlder]
+  );
+
+  const startReply = (message: ChatMessage) => {
+    setReplyTarget({
+      messageId: message._id,
+      senderId: message.sender._id,
+      senderName: message.sender.name,
+      preview: (message.text || (message.attachment ? `Attachment: ${message.attachment.name}` : "Message")).slice(0, 140),
+      attachmentKind: message.attachment?.kind,
+    });
+    setContextMenu(null);
+    textareaRef.current?.focus();
+  };
+
   const submit = async () => {
     const value = draft.trim();
     if ((!value && !attachment) || sending || readOnly || (sendWaitSeconds > 0 && !canModerate)) return;
-    const sent = await onSend(value, attachment);
+    const target = replyTarget;
+    const sent = await onSend(value, attachment, target);
     if (sent) {
       setDraft("");
       setAttachment(undefined);
+      setReplyTarget(null);
       requestAnimationFrame(() => {
         if (textareaRef.current) textareaRef.current.style.height = "auto";
         textareaRef.current?.focus();
       });
     }
+  };
+
+  const handleLoadOlder = async () => {
+    const element = scrollRef.current;
+    if (!element || loadingOlder) return;
+    restoreScroll.current = { height: element.scrollHeight, top: element.scrollTop };
+    await onLoadOlder();
+  };
+
+  const jumpToLatest = () => {
+    const element = scrollRef.current;
+    if (!element) return;
+    element.scrollTo({ top: element.scrollHeight, behavior: "smooth" });
+    setShowJump(false);
   };
 
   if (!chat) {
@@ -141,6 +466,17 @@ export default function ChatWindow({
     );
   }
 
+  const presenceLabel = (() => {
+    if (!presence) return chat.subtitle;
+    if (chat.kind === "group") {
+      const count = presence.onlineCount || 0;
+      return count > 0 ? `${count} online · ${chat.subtitle}` : chat.subtitle;
+    }
+    if (presence.online) return "Online";
+    if (presence.lastSeenAt) return `Last seen ${relativeTime(presence.lastSeenAt)}`;
+    return chat.subtitle;
+  })();
+
   return (
     <section className="flex h-full min-h-0 flex-col bg-background" aria-label={`Chat with ${chat.title}`}>
       <header className="flex items-center gap-3 border-b bg-background/95 px-3 py-2.5 backdrop-blur sm:px-4">
@@ -154,7 +490,12 @@ export default function ChatWindow({
         >
           <ArrowLeft size={18} />
         </Button>
-        <ChatAvatar name={chat.title} image={chat.image} kind={chat.kind} seed={chat._id} className="h-10 w-10" />
+        <div className="relative">
+          <ChatAvatar name={chat.title} image={chat.image} kind={chat.kind} seed={chat._id} className="h-10 w-10" />
+          {presence?.online ? (
+            <span className="absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full border-2 border-background bg-emerald-500" aria-hidden="true" />
+          ) : null}
+        </div>
         <div className="min-w-0 flex-1">
           <p className="flex items-center gap-1.5 truncate text-sm font-semibold">
             {chat.title}
@@ -164,8 +505,8 @@ export default function ChatWindow({
               </span>
             ) : null}
           </p>
-          <p className="truncate text-[11px] text-muted-foreground">
-            {chat.subtitle}
+          <p className={cn("truncate text-[11px]", presence?.online ? "text-emerald-600 dark:text-emerald-400" : "text-muted-foreground")}>
+            {presenceLabel}
             {readOnly ? " · read only" : ""}
           </p>
         </div>
@@ -174,6 +515,17 @@ export default function ChatWindow({
             <Lock size={11} /> Admin view
           </span>
         ) : null}
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          className="h-9 w-9 shrink-0 rounded-full"
+          onClick={() => setNotifyOpen(true)}
+          aria-label="Conversation notification settings"
+          title="Notification settings"
+        >
+          <Bell size={17} />
+        </Button>
         <Button
           type="button"
           variant="ghost"
@@ -189,7 +541,11 @@ export default function ChatWindow({
 
       <div
         ref={scrollRef}
-        className="min-h-0 flex-1 overflow-y-auto bg-muted/20 px-3 py-4 sm:px-5"
+        onScroll={(event) => {
+          const element = event.currentTarget;
+          setShowJump(element.scrollHeight - element.scrollTop - element.clientHeight > 320);
+        }}
+        className="relative min-h-0 flex-1 overflow-y-auto bg-muted/20 px-3 py-4 sm:px-5"
         style={{
           backgroundImage:
             "radial-gradient(circle at 1px 1px, hsl(var(--muted-foreground) / 0.13) 1px, transparent 0)",
@@ -212,6 +568,15 @@ export default function ChatWindow({
           </div>
         ) : (
           <div className="mx-auto flex w-full max-w-3xl flex-col gap-1">
+            {hasMore ? (
+              <div className="mb-2 flex justify-center">
+                <Button variant="outline" size="sm" className="h-7 rounded-full text-[11px]" disabled={loadingOlder} onClick={() => void handleLoadOlder()}>
+                  {loadingOlder ? <Loader2 size={12} className="mr-1 animate-spin" /> : null}
+                  Load older messages
+                </Button>
+              </div>
+            ) : null}
+
             {days.map((day) => (
               <div key={day.key} className="flex flex-col gap-1">
                 <div className="sticky top-0 z-10 my-3 flex justify-center">
@@ -227,50 +592,110 @@ export default function ChatWindow({
                     chat.kind === "group" &&
                     (!previous || previous.sender._id !== message.sender._id);
                   return (
-                    <div key={message._id} className={cn("flex w-full", own ? "justify-end" : "justify-start")}>
-                      <div
-                        className={cn(
-                          "max-w-[82%] rounded-2xl px-3 py-2 text-sm shadow-sm sm:max-w-[72%]",
-                          own
-                            ? "rounded-br-md bg-primary text-primary-foreground"
-                            : "rounded-bl-md border bg-card text-foreground"
-                        )}
-                      >
-                        {showSender ? (
-                          <p className={cn("mb-0.5 text-[11px] font-semibold", senderTone(message.sender._id))}>
-                            {message.sender.name}
-                          </p>
-                        ) : null}
-                        {message.text ? <p className="whitespace-pre-wrap break-words leading-6">{message.text}</p> : null}
-                        {message.attachment ? <AttachmentPreview attachment={message.attachment} /> : null}
-                        <span
-                          className={cn(
-                            "mt-1 flex items-center justify-end gap-1 text-[10px]",
-                            own ? "text-primary-foreground/70" : "text-muted-foreground"
-                          )}
-                        >
-                          {formatTime(message.createdAt)}
-                          {own ? <CheckCheck size={12} /> : null}
-                          {(canModerate || own) ? (
-                            <button
-                              type="button"
-                              className="ml-1 opacity-60 hover:opacity-100"
-                              onClick={() => onDelete(message._id)}
-                              aria-label="Delete message"
-                            >
-                              <Trash2 size={11} />
-                            </button>
-                          ) : null}
-                        </span>
+                    <Fragment key={message._id}>
+                      {message._id === unreadDividerId ? (
+                        <div className="my-2 flex items-center gap-2" aria-label="Unread messages start here">
+                          <span className="h-px flex-1 bg-primary/30" />
+                          <span className="rounded-full bg-primary/10 px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-primary">
+                            Unread messages
+                          </span>
+                          <span className="h-px flex-1 bg-primary/30" />
+                        </div>
+                      ) : null}
+                      <div className="group/message">
+                        <MessageBubble
+                          message={message}
+                          own={own}
+                          showSender={showSender}
+                          isGroup={chat.kind === "group"}
+                          canModerate={canModerate}
+                          readAt={readAt}
+                          highlighted={highlightId === message._id}
+                          onReply={(value) => {
+                            if (value.clientStatus === "failed") void onRetry(value);
+                            else startReply(value);
+                          }}
+                          onDelete={onDelete}
+                          onContextMenu={(point, value) => {
+                            setContextMenu({ x: point.clientX, y: point.clientY, message: value });
+                          }}
+                          onScrollToMessage={(messageId) => void scrollToMessage(messageId)}
+                        />
                       </div>
-                    </div>
+                    </Fragment>
                   );
                 })}
               </div>
             ))}
           </div>
         )}
+
+        {showJump ? (
+          <button
+            type="button"
+            onClick={jumpToLatest}
+            className="sticky bottom-3 left-1/2 z-20 grid h-9 w-9 -translate-x-1/2 place-items-center rounded-full border bg-background text-foreground shadow-lg transition hover:bg-muted"
+            aria-label="Scroll to latest messages"
+          >
+            <ChevronDown size={18} />
+          </button>
+        ) : null}
       </div>
+
+      {contextMenu ? (
+        <div
+          className="fixed z-[70] min-w-[150px] overflow-hidden rounded-xl border bg-popover py-1 text-sm shadow-xl"
+          style={{
+            left: Math.min(contextMenu.x, typeof window !== "undefined" ? window.innerWidth - 170 : contextMenu.x),
+            top: Math.min(contextMenu.y, typeof window !== "undefined" ? window.innerHeight - 180 : contextMenu.y),
+          }}
+          role="menu"
+        >
+          {contextMenu.message.clientStatus === "failed" ? (
+            <button
+              type="button"
+              className="flex w-full items-center gap-2 px-3 py-2 text-left text-xs font-medium text-destructive hover:bg-muted"
+              onClick={() => {
+                void onRetry(contextMenu.message);
+                setContextMenu(null);
+              }}
+            >
+              <AlertCircle size={14} /> Retry sending
+            </button>
+          ) : null}
+          <button
+            type="button"
+            className="flex w-full items-center gap-2 px-3 py-2 text-left text-xs hover:bg-muted"
+            onClick={() => startReply(contextMenu.message)}
+          >
+            <Reply size={14} /> Reply
+          </button>
+          {contextMenu.message.text ? (
+            <button
+              type="button"
+              className="flex w-full items-center gap-2 px-3 py-2 text-left text-xs hover:bg-muted"
+              onClick={() => {
+                void navigator.clipboard?.writeText(contextMenu.message.text).then(() => toast.success("Copied"));
+                setContextMenu(null);
+              }}
+            >
+              <Copy size={14} /> Copy text
+            </button>
+          ) : null}
+          {contextMenu.message.sender._id === currentUserId || canModerate ? (
+            <button
+              type="button"
+              className="flex w-full items-center gap-2 px-3 py-2 text-left text-xs text-destructive hover:bg-destructive/10"
+              onClick={() => {
+                onDelete(contextMenu.message._id);
+                setContextMenu(null);
+              }}
+            >
+              <Trash2 size={14} /> Delete message
+            </button>
+          ) : null}
+        </div>
+      ) : null}
 
       {readOnly ? (
         <div className="flex items-start gap-2 border-t bg-muted/30 px-4 py-3 text-xs leading-5 text-muted-foreground">
@@ -296,6 +721,18 @@ export default function ChatWindow({
             <div className="mb-2 flex items-center gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-700 dark:text-amber-300">
               <Clock3 size={14} className="shrink-0" />
               <span>New members can send messages in <strong>{sendWaitSeconds} seconds</strong>.</span>
+            </div>
+          ) : null}
+          {replyTarget ? (
+            <div className="mb-2 flex items-start gap-2 rounded-xl border-l-2 border-primary bg-muted/60 px-3 py-2">
+              <Reply size={14} className="mt-0.5 shrink-0 text-primary" />
+              <div className="min-w-0 flex-1">
+                <p className="text-[11px] font-semibold text-primary">Replying to {replyTarget.senderName}</p>
+                <p className="truncate text-[11px] text-muted-foreground">{replyTarget.preview || "Message"}</p>
+              </div>
+              <button type="button" onClick={() => setReplyTarget(null)} className="grid h-6 w-6 shrink-0 place-items-center rounded-full text-muted-foreground hover:bg-background" aria-label="Cancel reply">
+                <X size={13} />
+              </button>
             </div>
           ) : null}
           {attachment ? (
@@ -337,10 +774,17 @@ export default function ChatWindow({
             </Button>
           </div>
           <p className="mt-1.5 hidden px-1 text-[10px] text-muted-foreground sm:block">
-            Enter to send · Shift + Enter for a new line
+            Enter to send · Shift + Enter for a new line · Swipe or right-click a message to reply
           </p>
         </form>
       )}
+
+      <ChatNotificationSettings
+        chatId={chat._id}
+        chatTitle={chat.title}
+        open={notifyOpen}
+        onOpenChange={setNotifyOpen}
+      />
     </section>
   );
 }

@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { signOut, useSession } from "next-auth/react";
-import { LayoutDashboard, Library, LogOut, ShieldCheck } from "lucide-react";
+import { Bell, LayoutDashboard, Library, LogOut, MessageCircle, Settings2, ShieldCheck } from "lucide-react";
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel,
   DropdownMenuSeparator, DropdownMenuTrigger,
@@ -46,6 +46,30 @@ export const NavbarDropdown = () => {
         <DropdownMenuItem asChild>
           <Link href="/profile" className="flex w-full items-center" onClick={() => setIsOpen(false)}>
             <Library className="mr-2 h-4 w-4" /> My library
+          </Link>
+        </DropdownMenuItem>
+        <DropdownMenuItem asChild>
+          <Link href="/notifications" className="flex w-full items-center" onClick={() => setIsOpen(false)}>
+            <Bell className="mr-2 h-4 w-4" /> Notifications
+          </Link>
+        </DropdownMenuItem>
+        <DropdownMenuItem asChild>
+          <Link href="/chat" className="flex w-full items-center" onClick={() => setIsOpen(false)}>
+            <MessageCircle className="mr-2 h-4 w-4" /> Chats
+          </Link>
+        </DropdownMenuItem>
+        <DropdownMenuSeparator />
+        <DropdownMenuLabel className="flex items-center gap-1.5 text-[11px] uppercase tracking-wider text-muted-foreground">
+          <Settings2 size={12} /> Settings
+        </DropdownMenuLabel>
+        <DropdownMenuItem asChild>
+          <Link href="/settings/notifications" className="flex w-full items-center" onClick={() => setIsOpen(false)}>
+            <Bell className="mr-2 h-4 w-4" /> Notification settings
+          </Link>
+        </DropdownMenuItem>
+        <DropdownMenuItem asChild>
+          <Link href="/settings/chat" className="flex w-full items-center" onClick={() => setIsOpen(false)}>
+            <MessageCircle className="mr-2 h-4 w-4" /> Chat settings
           </Link>
         </DropdownMenuItem>
         {user?.role === "admin" && (

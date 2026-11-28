@@ -1,6 +1,7 @@
 "use server";
 
 import mongoose from "mongoose";
+import { after } from "next/server";
 import connectDB from "@/connectDB";
 import {
   ChatModel,
@@ -12,10 +13,14 @@ import {
   type ChatUser,
 } from "@/modals/chat.model";
 import { UserModel } from "@/modals/user.model";
+import { PresenceModel } from "@/modals/notification-job.model";
+import { NotificationPreferenceModel } from "@/modals/notification-preference.model";
 import { getSessionUser } from "./user";
 import { ChatSettingsModel } from "@/modals/chat-settings.model";
 import { deleteExpiredCloudinaryAssets } from "@/lib/cloudinary";
 import { consumeServerRateLimit } from "@/lib/server-rate-limit";
+import { notifyChatMessage } from "@/lib/notifications/service";
+import { toChatReplyPayload } from "@/lib/chat/serialize";
 
 const idOf = (value: any) => String(value?._id ?? value ?? "");
 const isAdmin = (user: any) => user?.role === "admin";
@@ -174,6 +179,7 @@ const toMessage = (message: any): ChatMessage => ({
     kind: message.attachment.kind,
     expiresAt: message.attachment.expiresAt || null,
   } : undefined,
+  replyTo: toChatReplyPayload(message?.replyTo),
 });
 
 const toChatSummary = (
@@ -320,11 +326,13 @@ export async function getChat(chatId: string) {
       return { error: "You do not have access to this chat" };
     }
 
-    const messages = await MessageModel.find({ chat: chat._id })
+    const messageRows = await MessageModel.find({ chat: chat._id })
       .sort({ createdOn: -1, _id: -1 })
-      .limit(150)
+      .limit(151)
       .populate("sender", "name username image role")
       .lean();
+    const hasMore = messageRows.length > 150;
+    const messages = hasMore ? messageRows.slice(0, 150) : messageRows;
 
     if (participant) {
       await ChatReadModel.updateOne(
@@ -340,6 +348,7 @@ export async function getChat(chatId: string) {
         messages: messages.reverse().map(toMessage),
         currentUserId: String(user._id),
         readOnly: !participant,
+        hasMore,
       })
     );
   } catch (error: any) {
@@ -403,10 +412,102 @@ export async function getChatMessages(input: { chatId: string; after?: string })
   }
 }
 
+/**
+ * Cursor-paginated history for the open conversation. Older messages are
+ * fetched by message id instead of skip/offset so the query stays indexed.
+ */
+export async function getChatMessagesPage(input: { chatId: string; before?: string; limit?: number }) {
+  const user = await getSessionUser();
+  if (!user?._id) return { error: "Sign in to open chats" };
+  const limiter = await consumeServerRateLimit(`chat:history:${user._id}`, 90, 60_000);
+  if (!limiter.allowed) return { error: `Too many requests. Try again in ${limiter.retryAfter}s.` };
+  if (!mongoose.isValidObjectId(input?.chatId)) return { error: "Chat not found" };
+
+  try {
+    await connectDB();
+    const chat = await ChatModel.findById(input.chatId).select("participants").lean();
+    if (!chat) return { error: "Chat not found" };
+    if (!isParticipant(chat, String(user._id)) && !isAdmin(user)) {
+      return { error: "You do not have access to this chat" };
+    }
+
+    const limit = Math.min(80, Math.max(10, Math.floor(Number(input.limit) || 40)));
+    const query: Record<string, unknown> = { chat: chat._id };
+    if (input.before && mongoose.isValidObjectId(input.before)) {
+      query._id = { $lt: new mongoose.Types.ObjectId(input.before) };
+    }
+
+    const rows = await MessageModel.find(query)
+      .sort({ _id: -1 })
+      .limit(limit + 1)
+      .populate("sender", "name username image role")
+      .lean();
+    const hasMore = rows.length > limit;
+    const page = hasMore ? rows.slice(0, limit) : rows;
+
+    return JSON.parse(
+      JSON.stringify({
+        messages: page.reverse().map(toMessage),
+        hasMore,
+        nextCursor: hasMore ? idOf(page[0]?._id) : null,
+      })
+    );
+  } catch (error: any) {
+    console.error("Error loading older messages", error);
+    return { error: error?.message || "Could not load older messages" };
+  }
+}
+
+export async function getChatPresence(chatId: string) {
+  const user = await getSessionUser();
+  if (!user?._id) return { error: "Sign in to open chats" };
+  if (!mongoose.isValidObjectId(chatId)) return { error: "Chat not found" };
+  try {
+    await connectDB();
+    const chat = await ChatModel.findById(chatId).select("participants").lean();
+    if (!chat) return { error: "Chat not found" };
+    if (!isParticipant(chat, String(user._id)) && !isAdmin(user)) {
+      return { error: "You do not have access to this chat" };
+    }
+    const others = (chat.participants || []).map(idOf).filter((id) => id && id !== String(user._id));
+    if (!others.length) return { participants: [], readAt: null };
+
+    const [presences, preferences, reads] = await Promise.all([
+      PresenceModel.find({ user: { $in: others } }).select("user lastSeenAt").lean(),
+      NotificationPreferenceModel.find({ user: { $in: others } }).select("user showLastSeen readReceipts").lean(),
+      ChatReadModel.find({ chat: chat._id, user: { $in: others } }).select("user lastReadAt").lean(),
+    ]);
+    const preferenceMap = new Map(preferences.map((row: any) => [String(row.user), row]));
+    const presenceMap = new Map(presences.map((row: any) => [String(row.user), row]));
+    const now = Date.now();
+    const participants = others.map((id) => {
+      const preference = preferenceMap.get(id);
+      const presence = presenceMap.get(id);
+      const visible = preference?.showLastSeen !== false;
+      const online = visible && presence?.lastSeenAt
+        ? now - new Date(presence.lastSeenAt).getTime() < 90_000
+        : false;
+      return {
+        userId: id,
+        online,
+        lastSeenAt: visible && presence?.lastSeenAt ? new Date(presence.lastSeenAt).toISOString() : null,
+      };
+    });
+    const visibleReads = reads.filter((row: any) => preferenceMap.get(String(row.user))?.readReceipts !== false);
+    const readAt = visibleReads.length
+      ? new Date(Math.min(...visibleReads.map((row: any) => new Date(row.lastReadAt).getTime()))).toISOString()
+      : null;
+    return { participants, readAt };
+  } catch (error: any) {
+    return { error: error?.message || "Could not load presence" };
+  }
+}
+
 export async function sendChatMessage(input: {
   chatId: string;
   text: string;
   attachment?: { url: string; name: string; mimeType: string; kind: "image" | "document" };
+  replyToMessageId?: string | null;
 }) {
   const user = await getSessionUser();
   if (!user?._id) return { error: "Sign in to send messages", requiresAuth: true };
@@ -442,7 +543,7 @@ export async function sendChatMessage(input: {
       if (attachment.kind === "document" && attachment.mimeType.startsWith("image/")) return { error: "Invalid document type" };
     }
     const chat = await ChatModel.findById(input.chatId)
-      .select("kind participants lastMessageAt slowModeSeconds restrictedWords mutedUsers admins createdBy messageSendAfter messageRetentionSeconds permissions");
+      .select("kind name participants systemKey lastMessageAt slowModeSeconds restrictedWords mutedUsers admins createdBy messageSendAfter messageRetentionSeconds permissions");
     if (!chat) return { error: "Chat not found" };
     if (!isParticipant(chat, String(user._id))) {
       return { error: "Only members can send messages in this chat" };
@@ -482,6 +583,29 @@ export async function sendChatMessage(input: {
       }
     }
 
+    let replyTo: Record<string, unknown> | undefined;
+    if (input.replyToMessageId) {
+      if (!mongoose.isValidObjectId(input.replyToMessageId)) {
+        return { error: "The message you are replying to is no longer available" };
+      }
+      const original = await MessageModel.findOne({
+        _id: input.replyToMessageId,
+        chat: chat._id,
+      })
+        .select("text attachment sender")
+        .populate("sender", "name")
+        .lean();
+      if (!original) return { error: "The message you are replying to was deleted" };
+      const previewText = String(original.text || "").trim();
+      replyTo = {
+        messageId: original._id,
+        senderId: original.sender,
+        senderName: String((original.sender as any)?.name || "Member").slice(0, 100),
+        preview: (previewText || (original.attachment ? `Attachment: ${original.attachment.name}` : "Message")).slice(0, 220),
+        ...(original.attachment?.kind ? { attachmentKind: original.attachment.kind } : {}),
+      };
+    }
+
     const message = await MessageModel.create({
       chat: chat._id,
       sender: user._id,
@@ -489,6 +613,7 @@ export async function sendChatMessage(input: {
       // renders the attachment itself, while this fallback supports older
       // cached Mongoose models that still require text.
       text: text || `Attachment: ${attachment?.name || "File"}`,
+      ...(replyTo ? { replyTo } : {}),
       ...(chat.kind === "group" ? {
         expiresAt: new Date(Date.now() + Math.max(3600, Number(chat.messageRetentionSeconds || 3600)) * 1000),
       } : {}),
@@ -523,6 +648,30 @@ export async function sendChatMessage(input: {
     const populated = await MessageModel.findById(message._id)
       .populate("sender", "name username image role")
       .lean();
+
+    const participantIds = (chat.participants || []).map(idOf).filter(Boolean);
+    const notificationInput = {
+      chatId: idOf(chat._id),
+      chatKind: (chat.kind === "group" ? "group" : "direct") as "direct" | "group",
+      chatTitle: String(chat.name || "Conversation"),
+      systemKey: chat.systemKey || undefined,
+      senderId: String(user._id),
+      senderName: String(user.name || "Member"),
+      text: text || `Attachment: ${attachment?.name || "File"}`,
+      attachmentName: attachment?.name,
+      messageId: idOf(message._id),
+      participantIds,
+      messageCount: 1,
+    };
+    try {
+      after(async () => {
+        await notifyChatMessage(notificationInput).catch((error) => {
+          console.error("Chat notification failed", error);
+        });
+      });
+    } catch {
+      // Outside a request scope (unit tests); the next message retries.
+    }
 
     return JSON.parse(JSON.stringify({ message: toMessage(populated) }));
   } catch (error: any) {

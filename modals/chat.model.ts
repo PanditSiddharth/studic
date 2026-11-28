@@ -57,12 +57,24 @@ export interface ChatSummary {
   unread: number;
 }
 
+export interface ChatReplyRef {
+  messageId: string;
+  senderId: string;
+  senderName: string;
+  preview: string;
+  attachmentKind?: ChatAttachmentKind;
+}
+
 export interface ChatMessage {
   _id: string;
   text: string;
   sender: ChatUser;
   createdAt: string | Date;
   attachment?: ChatAttachment;
+  replyTo?: ChatReplyRef;
+  /** Client-only optimistic state; never persisted. */
+  clientStatus?: "sending" | "failed";
+  localId?: string;
 }
 
 export type ChatAttachmentKind = "image" | "document";
@@ -114,6 +126,14 @@ export interface IMessage {
   sender: mongoose.Types.ObjectId | string;
   text: string;
   attachment?: ChatAttachment;
+  /** Small snapshot/reference of the replied-to message. Never the full message. */
+  replyTo?: {
+    messageId: mongoose.Types.ObjectId | string;
+    senderId: mongoose.Types.ObjectId | string;
+    senderName: string;
+    preview: string;
+    attachmentKind?: ChatAttachmentKind;
+  } | null;
   expiresAt?: Date | null;
   createdOn?: Date;
   updatedAt?: Date;
@@ -184,12 +204,24 @@ const ChatAttachmentSchema = new Schema(
   { _id: false }
 );
 
+const ReplySchema = new Schema(
+  {
+    messageId: { type: Schema.Types.ObjectId, ref: "Message", required: true },
+    senderId: { type: Schema.Types.ObjectId, ref: "User", required: true },
+    senderName: { type: String, required: true, maxlength: 100 },
+    preview: { type: String, required: true, maxlength: 220 },
+    attachmentKind: { type: String, enum: ["image", "document"] },
+  },
+  { _id: false }
+);
+
 const MessageSchema = new Schema<IMessage>(
   {
     chat: { type: Schema.Types.ObjectId, ref: "Chat", required: true, index: true },
     sender: { type: Schema.Types.ObjectId, ref: "User", required: true },
     text: { type: String, default: "", trim: true, maxlength: 4000 },
     attachment: { type: ChatAttachmentSchema, required: false, default: undefined },
+    replyTo: { type: ReplySchema, required: false, default: undefined },
     expiresAt: { type: Date, default: null, index: true },
   },
   { timestamps: { createdAt: "createdOn", updatedAt: "updatedAt" }, minimize: false }
@@ -216,8 +248,9 @@ const cachedMessageModel = mongoose.models.Message as Model<IMessage> | undefine
 const cachedAttachmentPath = cachedMessageModel?.schema.path("attachment") as any;
 const cachedAttachmentIsOptional = cachedAttachmentPath && cachedAttachmentPath.isRequired === false;
 const cachedExpiryPath = cachedMessageModel?.schema.path("expiresAt");
+const cachedReplyPath = cachedMessageModel?.schema.path("replyTo");
 
-if (cachedMessageModel && (!cachedAttachmentIsOptional || !cachedExpiryPath)) {
+if (cachedMessageModel && (!cachedAttachmentIsOptional || !cachedExpiryPath || !cachedReplyPath)) {
   delete mongoose.models.Message;
 }
 

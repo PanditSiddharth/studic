@@ -6,9 +6,10 @@ import { usePathname } from "next/navigation";
 import { signOut, useSession } from "next-auth/react";
 import Image from "next/image";
 import {
-  BookOpen, FileText, LayoutDashboard, Library, LogOut, Menu, MessageCircle, Package,
+  Bell, BookOpen, FileText, LayoutDashboard, Library, LogOut, Menu, MessageCircle, Package, Settings2,
 } from "lucide-react";
 import { NavbarDropdown } from "./navbar-dropdown";
+import NotificationBell from "@/components/notifications/notification-bell";
 import StudicLogo from "@/components/logo";
 import { ModeToggle } from "@/components/mode-toggle";
 import { Button } from "@/components/ui/button";
@@ -73,6 +74,7 @@ export default function Navbar() {
 
           {signedIn ? (
             <>
+              <NotificationBell />
               <Button asChild variant="ghost" size="sm" className="hidden gap-1.5 md:inline-flex">
                 <Link href="/profile">
                   <Library size={15} /> My library
@@ -161,6 +163,16 @@ export default function Navbar() {
                       <SheetClose asChild>
                         <Link href="/chat" className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium text-muted-foreground hover:bg-muted/70 hover:text-foreground">
                           <MessageCircle size={17} /> Chats
+                        </Link>
+                      </SheetClose>
+                      <SheetClose asChild>
+                        <Link href="/notifications" className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium text-muted-foreground hover:bg-muted/70 hover:text-foreground">
+                          <Bell size={17} /> Notifications
+                        </Link>
+                      </SheetClose>
+                      <SheetClose asChild>
+                        <Link href="/settings/notifications" className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium text-muted-foreground hover:bg-muted/70 hover:text-foreground">
+                          <Settings2 size={17} /> Notification settings
                         </Link>
                       </SheetClose>
                       {user?.role === "admin" && (

@@ -5,7 +5,7 @@ import Link from "next/link";
 import Image from "next/image";
 import { usePathname } from "next/navigation";
 import {
-  BookOpen, FileText, GitPullRequest, GraduationCap, LayoutDashboard, SearchCheck, Sparkles,
+  BookOpen, Bell, FileText, GitPullRequest, GraduationCap, LayoutDashboard, SearchCheck, Sparkles,
   MessageSquare, Package, PlusCircle, ShoppingCart, Star, Users,
 } from "lucide-react";
 import { ModeToggle } from "@/components/mode-toggle";
@@ -25,6 +25,7 @@ const groups = [
   ]},
   { title: "Platform", items: [
     { label: "Users", href: "/admin/users", icon: Users },
+    { label: "Notifications", href: "/admin/notifications", icon: Bell },
     { label: "Contributions", href: "/admin/contributions", icon: GitPullRequest },
     { label: "Orders", href: "/admin/orders", icon: ShoppingCart },
     { label: "Enrollments", href: "/admin/enrollments", icon: BookOpen },

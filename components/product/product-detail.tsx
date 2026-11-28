@@ -19,6 +19,7 @@ import { startCheckout } from "@/server-functions/library";
 import { openRazorpayCheckout } from "@/lib/razorpay-checkout";
 import type { IProduct } from "@/modals/product.model";
 import { cn } from "@/modals/utils";
+import FollowButton from "@/components/notifications/follow-button";
 import "@/components/themes/codetheme.css";
 
 type Access = { signedIn: boolean; owned: boolean; enrolled: boolean; orderStatus: string | null; orderId: string | null; progressPercent: number };
@@ -223,6 +224,11 @@ export default function ProductDetail({ slug, initialData }: { slug: string; ini
               {!access.signedIn && (
                 <p className="text-center text-[11px] text-muted-foreground">Sign in to claim or buy this resource.</p>
               )}
+              {data?.product?._id ? (
+                <div className="pt-1">
+                  <FollowButton type="product" targetId={String(data.product._id)} label={String(data.product.title || "")} />
+                </div>
+              ) : null}
             </div>
 
             <div className="mt-5 space-y-2.5 border-t pt-4 text-xs text-muted-foreground">
