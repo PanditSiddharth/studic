@@ -249,6 +249,9 @@ export default function CourseDetail({
   const ungroupedResources = resourceGroups.length
     ? bundledProducts.filter((product: any) => !groupedIds.has(String(product._id || product.slug)))
     : bundledProducts;
+  const lockedLessonCount = lessons.filter((lesson: any) =>
+    lesson?.accessType === "paid" || lesson?.status === "paid" || Number(lesson?.price) > 0
+  ).length;
   const showLessonsArea = lessons.length > 0 || bundledProducts.length === 0;
   const isFree = course.accessType === "free" || !Number(course.price);
   const minutes = Number(course.estimatedMinutes || 0);
@@ -457,7 +460,7 @@ export default function CourseDetail({
                 <ol className="mt-4 space-y-2">
                   {lessons.map((lesson, index) => {
                     const lessonIsPaid = lesson?.accessType === "paid" || lesson?.status === "paid" || Number(lesson?.price) > 0;
-                    const lessonLocked = needsPurchase || (lessonIsPaid && !owned);
+                    const lessonLocked = lessonIsPaid && !owned;
                     const rowClassName = cn(
                       "group flex w-full items-stretch gap-3 rounded-xl border bg-card p-2.5 text-left transition-colors hover:border-primary/30 hover:bg-muted/40",
                       index === 0 && !lessonLocked && "border-primary/20",
@@ -511,10 +514,10 @@ export default function CourseDetail({
                 </ol>
               )}
 
-              {needsPurchase && lessons.length > 0 && (
+              {needsPurchase && lockedLessonCount > 0 && (
                 <div className="mt-5 flex items-start gap-2 rounded-xl border border-dashed bg-muted/20 px-4 py-3 text-xs leading-5 text-muted-foreground">
                   <Lock size={14} className="mt-0.5 shrink-0" />
-                  <p>Purchase this course to unlock all {lessons.length} lesson{lessons.length === 1 ? "" : "s"} and keep it in your library.</p>
+                  <p>Purchase this course to unlock {lockedLessonCount} lesson{lockedLessonCount === 1 ? "" : "s"} and keep it in your library.</p>
                 </div>
               )}
               {!needsPurchase && !owned && lessons.length > 0 && (

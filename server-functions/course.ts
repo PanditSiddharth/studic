@@ -166,7 +166,6 @@ export async function getCourseLesson(options: GetCourseLessonOptions) {
         };
 
         const locked = !isAdmin && (
-            (isPaid && !access.owned) ||
             (lessonPaid && !access.owned && !blogAccess.owned)
         );
 
