@@ -39,7 +39,7 @@ type Settings = {
 };
 type Draft = {
   _id: string;
-  contentType: "product" | "article";
+  contentType: "product" | "article" | "course";
   source: "ai" | "json";
   status: "review" | "saved";
   data: Record<string, unknown>;
@@ -93,8 +93,19 @@ const sampleJSON = `[
     "description": "Original description of the resource.",
     "tags": ["IGNOU", "BCS-111"],
     "price": 0,
+    "currency": "INR",
     "fileLink": "",
-    "thumbnail": ""
+    "fileName": "",
+    "thumbnail": "",
+    "externalLink": "",
+    "externalLinkLabel": "",
+    "downloadLimit": null,
+    "seoTitle": "",
+    "seoDescription": "",
+    "seoKeywords": [],
+    "ogImage": "",
+    "canonicalUrl": "",
+    "noindex": false
   },
   {
     "type": "article",
@@ -103,7 +114,43 @@ const sampleJSON = `[
     "content": "## Start with one clear goal\\nWrite original article content here.",
     "category": ["study-skills"],
     "tags": ["study plan"],
-    "thumbnail": ""
+    "thumbnail": "",
+    "products": [],
+    "course": "",
+    "estimatedMinutes": 0,
+    "seoTitle": "",
+    "seoDescription": "",
+    "seoKeywords": [],
+    "ogImage": "",
+    "canonicalUrl": "",
+    "noindex": false,
+    "externalLink": "",
+    "externalLinkLabel": ""
+  },
+  {
+    "type": "course",
+    "title": "Complete guide to campus placements",
+    "description": "What students will learn.",
+    "highlights": "## Highlights\\n- Point one",
+    "tags": ["placements"],
+    "accessType": "free",
+    "price": 0,
+    "currency": "INR",
+    "level": "all-levels",
+    "language": "English",
+    "estimatedMinutes": 0,
+    "prerequisites": [],
+    "thumbnail": "",
+    "products": [],
+    "externalLink": "",
+    "externalLinkLabel": "",
+    "landingPage": "",
+    "seoTitle": "",
+    "seoDescription": "",
+    "seoKeywords": [],
+    "ogImage": "",
+    "canonicalUrl": "",
+    "noindex": false
   }
 ]`;
 
@@ -115,7 +162,7 @@ export default function AIStudio({ initialSettings, initialDrafts, initialDraftT
   const [draftTotal, setDraftTotal] = useState(initialDraftTotal);
   const [draftSkip, setDraftSkip] = useState(0);
   const [activeTab, setActiveTab] = useState<"generate" | "import" | "review" | "settings">("generate");
-  const [contentType, setContentType] = useState<"product" | "article">("article");
+  const [contentType, setContentType] = useState<"product" | "article" | "course">("article");
   const [brief, setBrief] = useState("");
   const [count, setCount] = useState(1);
   const [generating, setGenerating] = useState(false);
@@ -164,7 +211,7 @@ export default function AIStudio({ initialSettings, initialDrafts, initialDraftT
     setClearKeys((current) => current.filter((key) => key !== id));
   };
 
-  const setDraftData = (id: string, field: string, value: string) => {
+  const setDraftData = (id: string, field: string, value: unknown) => {
     setDrafts((current) => current.map((draft) => draft._id === id
       ? { ...draft, data: { ...draft.data, [field]: value } }
       : draft));
@@ -436,7 +483,7 @@ export default function AIStudio({ initialSettings, initialDrafts, initialDraftT
             <div className="grid gap-4 sm:grid-cols-[1fr_180px_140px]">
               <label className="space-y-1.5 text-sm font-medium">Content type
                 <select value={contentType} onChange={(event) => setContentType(event.target.value as "product" | "article")} className={inputClass}>
-                  <option value="article">Article</option><option value="product">Product</option>
+                  <option value="article">Article</option><option value="product">Product</option><option value="course">Course</option>
                 </select>
               </label>
               <label className="space-y-1.5 text-sm font-medium">Draft count
@@ -511,7 +558,7 @@ export default function AIStudio({ initialSettings, initialDrafts, initialDraftT
             ) : null}
           </div>
           <aside className="space-y-4 rounded-2xl border bg-muted/30 p-5">
-            <div><h3 className="font-semibold">Supported shapes</h3><p className="mt-1 text-sm text-muted-foreground">Each object needs a title. Slugs are generated when omitted. Missing product files/prices can be completed during review.</p></div>
+            <div><h3 className="font-semibold">Supported shapes</h3><p className="mt-1 text-sm text-muted-foreground">Each object needs a title. Slugs are generated when omitted. Missing product files/prices can be completed during review. Courses, products and articles are all supported.</p></div>
             <pre className="overflow-x-auto rounded-xl border bg-background p-3 text-[11px] leading-5">{sampleJSON}</pre>
             <p className="text-xs leading-5 text-muted-foreground">You can also use <code>{`{"products":[...],"articles":[...]}`}</code>. Maximum 100 items per file. Unknown fields are ignored; type, URL, tag, and length checks run before saving.</p>
           </aside>
@@ -526,6 +573,8 @@ export default function AIStudio({ initialSettings, initialDrafts, initialDraftT
               {savedDrafts.map((draft) => {
                 const editHref = draft.contentType === "product"
                   ? `/admin/add-product?slug=${encodeURIComponent(draft.contentSlug || "")}`
+                  : draft.contentType === "course"
+                  ? `/admin/add-course?slug=${encodeURIComponent(draft.contentSlug || "")}`
                   : `/admin/add-blog?slug=${encodeURIComponent(draft.contentSlug || "")}`;
                 return (
                   <div key={draft._id} className="flex flex-wrap items-center justify-between gap-2 text-sm">
@@ -544,10 +593,13 @@ export default function AIStudio({ initialSettings, initialDrafts, initialDraftT
             </div>
           ) : drafts.map((draft) => {
             const isProduct = draft.contentType === "product";
+            const isCourse = draft.contentType === "course";
             const busy = busyDraftId === draft._id;
             const title = valueText(draft.data.title) || "Untitled item";
             const editHref = isProduct
               ? `/admin/add-product?slug=${encodeURIComponent(draft.contentSlug || "")}`
+              : draft.contentType === "course"
+              ? `/admin/add-course?slug=${encodeURIComponent(draft.contentSlug || "")}`
               : `/admin/add-blog?slug=${encodeURIComponent(draft.contentSlug || "")}`;
             return (
               <article key={draft._id} className="overflow-hidden rounded-2xl border bg-card">
@@ -576,7 +628,7 @@ export default function AIStudio({ initialSettings, initialDrafts, initialDraftT
                   <label className="space-y-1 text-xs font-medium">Tags (comma-separated)
                     <Input value={valueText(draft.data.tags)} disabled={draft.status === "saved"} onChange={(event) => setDraftData(draft._id, "tags", event.target.value)} />
                   </label>
-                  {!isProduct ? (
+                  {!isProduct && !isCourse ? (
                     <label className="space-y-1 text-xs font-medium">Categories (comma-separated)
                       <Input value={valueText(draft.data.category)} disabled={draft.status === "saved"} onChange={(event) => setDraftData(draft._id, "category", event.target.value)} />
                     </label>
@@ -590,7 +642,45 @@ export default function AIStudio({ initialSettings, initialDrafts, initialDraftT
                       </label>
                     </>
                   )}
-                  {!isProduct ? (
+                  {isCourse ? (
+                    <>
+                      <label className="space-y-1 text-xs font-medium sm:col-span-2">Highlights (Markdown)
+                        <Textarea value={valueText(draft.data.highlights)} disabled={draft.status === "saved"} onChange={(event) => setDraftData(draft._id, "highlights", event.target.value)} rows={4} className={textAreaClass} />
+                      </label>
+                      <label className="space-y-1 text-xs font-medium">Access type
+                        <select className={inputClass} value={valueText(draft.data.accessType) || "free"} disabled={draft.status === "saved"} onChange={(event) => setDraftData(draft._id, "accessType", event.target.value)}>
+                          <option value="free">Free</option><option value="paid">Paid</option>
+                        </select>
+                      </label>
+                      <label className="space-y-1 text-xs font-medium">Price (INR)
+                        <Input type="number" min="0" step="0.01" value={valueText(draft.data.price)} disabled={draft.status === "saved"} onChange={(event) => setDraftData(draft._id, "price", event.target.value)} />
+                      </label>
+                      <label className="space-y-1 text-xs font-medium">Level
+                        <select className={inputClass} value={valueText(draft.data.level) || "all-levels"} disabled={draft.status === "saved"} onChange={(event) => setDraftData(draft._id, "level", event.target.value)}>
+                          <option value="beginner">Beginner</option><option value="intermediate">Intermediate</option><option value="advanced">Advanced</option><option value="all-levels">All levels</option>
+                        </select>
+                      </label>
+                      <label className="space-y-1 text-xs font-medium">Language
+                        <Input value={valueText(draft.data.language)} disabled={draft.status === "saved"} onChange={(event) => setDraftData(draft._id, "language", event.target.value)} />
+                      </label>
+                      <label className="space-y-1 text-xs font-medium">Estimated minutes
+                        <Input type="number" min="0" value={valueText(draft.data.estimatedMinutes)} disabled={draft.status === "saved"} onChange={(event) => setDraftData(draft._id, "estimatedMinutes", event.target.value)} />
+                      </label>
+                      <label className="space-y-1 text-xs font-medium sm:col-span-2">Prerequisites (comma-separated)
+                        <Input value={valueText(draft.data.prerequisites)} disabled={draft.status === "saved"} onChange={(event) => setDraftData(draft._id, "prerequisites", event.target.value)} />
+                      </label>
+                      <label className="space-y-1 text-xs font-medium sm:col-span-2">Landing page URL
+                        <Input type="url" value={valueText(draft.data.landingPage)} disabled={draft.status === "saved"} onChange={(event) => setDraftData(draft._id, "landingPage", event.target.value)} />
+                      </label>
+                      <label className="space-y-1 text-xs font-medium">External link
+                        <Input type="url" value={valueText(draft.data.externalLink)} disabled={draft.status === "saved"} onChange={(event) => setDraftData(draft._id, "externalLink", event.target.value)} />
+                      </label>
+                      <label className="space-y-1 text-xs font-medium">External link label
+                        <Input value={valueText(draft.data.externalLinkLabel)} disabled={draft.status === "saved"} onChange={(event) => setDraftData(draft._id, "externalLinkLabel", event.target.value)} />
+                      </label>
+                    </>
+                  ) : null}
+                  {!isProduct && !isCourse ? (
                     <div className="space-y-1 text-xs font-medium sm:col-span-2">
                       <span>Article content (Markdown)</span>
                       <MyEditor
@@ -601,6 +691,28 @@ export default function AIStudio({ initialSettings, initialDrafts, initialDraftT
                       />
                     </div>
                   ) : null}
+                  <div className="space-y-3 sm:col-span-2 rounded-xl border p-3">
+                    <p className="text-xs font-semibold">SEO & social</p>
+                    <label className="space-y-1 text-xs font-medium">SEO title
+                      <Input value={valueText(draft.data.seoTitle)} disabled={draft.status === "saved"} onChange={(event) => setDraftData(draft._id, "seoTitle", event.target.value)} maxLength={160} />
+                    </label>
+                    <label className="space-y-1 text-xs font-medium">SEO description
+                      <Textarea value={valueText(draft.data.seoDescription)} disabled={draft.status === "saved"} onChange={(event) => setDraftData(draft._id, "seoDescription", event.target.value)} rows={2} className={textAreaClass} maxLength={320} />
+                    </label>
+                    <label className="space-y-1 text-xs font-medium">SEO keywords (comma-separated)
+                      <Input value={valueText(draft.data.seoKeywords)} disabled={draft.status === "saved"} onChange={(event) => setDraftData(draft._id, "seoKeywords", event.target.value)} />
+                    </label>
+                    <label className="space-y-1 text-xs font-medium">OG image URL
+                      <Input type="url" value={valueText(draft.data.ogImage)} disabled={draft.status === "saved"} onChange={(event) => setDraftData(draft._id, "ogImage", event.target.value)} />
+                    </label>
+                    <label className="space-y-1 text-xs font-medium">Canonical URL
+                      <Input value={valueText(draft.data.canonicalUrl)} disabled={draft.status === "saved"} onChange={(event) => setDraftData(draft._id, "canonicalUrl", event.target.value)} />
+                    </label>
+                    <label className="flex items-center gap-2 text-xs">
+                      <input type="checkbox" checked={Boolean(draft.data.noindex)} disabled={draft.status === "saved"} onChange={(event) => setDraftData(draft._id, "noindex", event.target.checked)} />
+                      Noindex this page
+                    </label>
+                  </div>
                   <div className="space-y-2 sm:col-span-2">
                     <label className="block space-y-1 text-xs font-medium">Cover image
                       <span className="block text-xs font-normal text-muted-foreground">Upload and crop a 16:9 image, or paste an image URL. Save review edits to keep the change.</span>
@@ -608,6 +720,7 @@ export default function AIStudio({ initialSettings, initialDrafts, initialDraftT
                     <ImageUpload
                       img_src={valueText(draft.data.thumbnail)}
                       onChange={(src) => setDraftData(draft._id, "thumbnail", src)}
+                      className="max-w-xl"
                     />
                     <Input
                       type="url"
@@ -638,7 +751,7 @@ export default function AIStudio({ initialSettings, initialDrafts, initialDraftT
                         {busy ? <LoaderCircle size={14} className="animate-spin" /> : <Save size={14} />} Save review edits
                       </Button>
                       <Button type="button" disabled={busy} onClick={() => void saveAsContentDraft(draft)} className="gap-2">
-                        {busy ? <LoaderCircle size={14} className="animate-spin" /> : <Check size={14} />} Save as {isProduct ? "product" : "article"} draft
+                        {busy ? <LoaderCircle size={14} className="animate-spin" /> : <Check size={14} />} Save as {isProduct ? "product" : isCourse ? "course" : "article"} draft
                       </Button>
                       <Button type="button" variant="ghost" disabled={busy} onClick={() => void removeDraft(draft)} className="gap-2 text-destructive hover:text-destructive">
                         <Trash2 size={14} /> Remove

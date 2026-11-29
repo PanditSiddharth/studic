@@ -153,6 +153,10 @@ export const ZodCourseSchema = z.object({
   thumbnail: z.string().min(1, "Upload a cover image"),
   content: z.array(z.any()).default([]),
   products: z.array(z.any()).default([]),
+  resourceGroups: z.array(z.object({
+    title: z.string().trim().max(120).default(""),
+    products: z.array(z.any()).default([]),
+  })).default([]),
   tags: tagsSchema,
   author: z.string().optional(),
   landingPage: z.string().optional(),

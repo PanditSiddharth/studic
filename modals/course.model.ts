@@ -3,6 +3,15 @@ import mongoose, { Schema, type Model } from "mongoose";
 export type CourseStatus = "draft" | "private" | "published" | "unlisted" | "archived";
 export type AccessType = "free" | "paid";
 
+/**
+ * Resources attached to a course can be organised into titled blocks (for
+ * example "Block 1 — Unit 1 notes") so long resource lists stay readable.
+ */
+export interface ICourseResourceGroup {
+  title: string;
+  products: string[] | mongoose.Types.ObjectId[] | unknown[];
+}
+
 export interface ICourse {
   _id?: string;
   slug: string;
@@ -16,6 +25,8 @@ export interface ICourse {
   content: string[] | mongoose.Types.ObjectId[] | unknown[];
   /** Downloadable products bundled with the course. */
   products?: string[] | mongoose.Types.ObjectId[] | unknown[];
+  /** Optional titled groups of bundled products. */
+  resourceGroups?: ICourseResourceGroup[];
   tags: string[];
   landingPage?: string;
   author?: string | mongoose.Types.ObjectId;
@@ -52,6 +63,11 @@ const CourseSchema = new Schema<ICourse>(
     thumbnailPublicId: { type: String, trim: true },
     content: [{ type: Schema.Types.ObjectId, ref: "Blog" }],
     products: [{ type: Schema.Types.ObjectId, ref: "Product" }],
+    resourceGroups: [{
+      _id: false,
+      title: { type: String, trim: true, maxlength: 120, default: "" },
+      products: [{ type: Schema.Types.ObjectId, ref: "Product" }],
+    }],
     tags: { type: [String], default: [] },
     landingPage: { type: String },
     author: { type: Schema.Types.ObjectId, ref: "User", index: true },

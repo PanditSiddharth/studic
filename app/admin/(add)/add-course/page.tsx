@@ -2,6 +2,7 @@ import type { IBlog } from "@/modals/blog.model";
 import type { ICourse } from "@/modals/course.model";
 import { getCourse } from "@/server-functions/course";
 import { getProductOptions } from "@/server-functions/product";
+import { toIdList } from "../helpers";
 import AddCourseForm from "./course-form";
 
 export default async function AddCoursePage({
@@ -26,6 +27,12 @@ export default async function AddCoursePage({
       initialValue = {
         ...result,
         content: populated.map((item) => String(item._id ?? "")).filter(Boolean),
+        resourceGroups: Array.isArray(result.resourceGroups)
+          ? result.resourceGroups.map((group) => ({
+              title: String(group?.title ?? ""),
+              products: toIdList(group?.products),
+            }))
+          : [],
       };
     }
   }

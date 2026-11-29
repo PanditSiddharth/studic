@@ -26,15 +26,22 @@ export function TagInput({
   const [draft, setDraft] = useState("");
 
   const add = () => {
-    const next = draft.trim().replace(/\s+/g, " ");
-    if (!next) return;
-    if (value.some((tag) => tag.toLowerCase() === next.toLowerCase())) {
-      setDraft("");
-      return;
+    // Accept comma- or newline-separated lists (e.g. pasted from a sheet) and
+    // add every entry as its own tag instead of one giant tag.
+    const candidates = draft
+      .split(/[,\n]/)
+      .map((part) => part.trim().replace(/\s+/g, " ").slice(0, 60))
+      .filter(Boolean);
+    if (!candidates.length) return;
+
+    const next = [...value];
+    for (const candidate of candidates) {
+      if (next.length >= max) break;
+      if (next.some((tag) => tag.toLowerCase() === candidate.toLowerCase())) continue;
+      next.push(candidate);
     }
-    if (value.length >= max) return;
-    onChange([...value, next]);
     setDraft("");
+    if (next.length !== value.length) onChange(next);
   };
 
   const remove = (index: number) => onChange(value.filter((_, i) => i !== index));
@@ -77,7 +84,7 @@ export function TagInput({
           onKeyDown={onKeyDown}
           placeholder={value.length >= max ? `Maximum of ${max} reached` : placeholder}
           disabled={value.length >= max}
-          maxLength={60}
+          maxLength={2000}
         />
         <Button
           type="button"

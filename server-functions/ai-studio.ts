@@ -3,10 +3,11 @@
 import connectDB from "@/connectDB";
 import { AIStudioDraftModel, AIStudioSettingsModel, type AIContentType, type IAIStudioProvider } from "@/modals/ai-studio.model";
 import { BlogModel } from "@/modals/blog.model";
+import { CourseModel } from "@/modals/course.model";
 import { ProductModel } from "@/modals/product.model";
 import { getSessionUser } from "@/server-functions/user";
 import { decryptAIProviderKey, encryptAIProviderKey } from "@/lib/ai-studio-crypto";
-import { normalizeAIDraft, productAIDraftSchema, articleAIDraftSchema } from "@/lib/ai-studio-schema";
+import { normalizeAIDraft, productAIDraftSchema, articleAIDraftSchema, courseAIDraftSchema } from "@/lib/ai-studio-schema";
 import { parseProviderJSON, requestProviderImage, requestProviderText } from "@/lib/ai-studio-provider";
 import { z } from "zod";
 import mongoose from "mongoose";
@@ -53,13 +54,13 @@ const settingsInputSchema = z.object({
 });
 
 const generationInputSchema = z.object({
-  contentType: z.enum(["product", "article"]),
+  contentType: z.enum(["product", "article", "course"]),
   brief: z.string().trim().min(3).max(8000),
   count: z.number().int().min(1).max(10),
 });
 
 const importInputSchema = z.array(z.object({
-  contentType: z.enum(["product", "article"]),
+  contentType: z.enum(["product", "article", "course"]),
   data: z.record(z.string(), z.unknown()),
 })).min(1).max(100);
 
@@ -221,8 +222,10 @@ function getDecryptedProvider(
 
 function promptForDrafts(contentType: AIContentType, brief: string, count: number, siteContext: string) {
   const shape = contentType === "product"
-    ? `Each item must contain: title, slug, description, tags (array), price (number), currency ("INR"), fileLink (string), fileName (string), thumbnail (empty string), externalLink (string), externalLinkLabel (string), downloadLimit (number or null). Do not invent prices or URLs: use 0 and empty strings unless explicitly provided.`
-    : `Each item must contain: title, slug, description, content (original Markdown), tags (array), category (array), products (array of IDs or empty array), course (ID or empty string), estimatedMinutes (number), thumbnail (empty string), seoTitle, seoDescription, externalLink (string), externalLinkLabel (string).`;
+    ? `Each item must contain: title, slug, description, tags (array), price (number), currency ("INR"), fileLink (string), fileName (string), thumbnail (empty string), externalLink (string), externalLinkLabel (string), downloadLimit (number or null), seoTitle, seoDescription, seoKeywords (array), ogImage (string), canonicalUrl (string), noindex (boolean). Do not invent prices or URLs: use 0 and empty strings unless explicitly provided.`
+    : contentType === "course"
+    ? `Each item must contain: title, slug, description, highlights (string, Markdown), tags (array), accessType ("free" or "paid"), price (number), currency ("INR"), level (beginner/intermediate/advanced/all-levels), language (string), estimatedMinutes (number), prerequisites (array), thumbnail (empty string), products (array of IDs or empty array), externalLink (string), externalLinkLabel (string), landingPage (string), seoTitle, seoDescription, seoKeywords (array), ogImage (string), canonicalUrl (string), noindex (boolean). Do not invent prices or product IDs.`
+    : `Each item must contain: title, slug, description, content (original Markdown), tags (array), category (array), products (array of IDs or empty array), course (ID or empty string), estimatedMinutes (number), thumbnail (empty string), seoTitle, seoDescription, seoKeywords (array), ogImage (string), canonicalUrl (string), noindex (boolean), externalLink (string), externalLinkLabel (string).`;
 
   return [
     "Create editable draft content for the Studic website using only the supplied brief and site context.",
@@ -368,6 +371,26 @@ export async function saveAIStudioDraftAsContent(id: string, contentType: AICont
       );
       return { success: true, contentType, contentId: String(product._id), slug: product.slug, status: "draft" };
     }
+
+    if (contentType === "course") {
+        const courseData = courseAIDraftSchema.parse(data);
+        const duplicate = await CourseModel.exists({ slug: courseData.slug });
+        if (duplicate) return { error: `Course slug "${courseData.slug}" is already in use. Change the slug and try again.` };
+        if (courseData.products.some((productId) => !mongoose.isValidObjectId(productId))) {
+          return { error: "Every related product must use a valid product ID." };
+        }
+        const course = await CourseModel.create({
+          ...courseData,
+          content: [],
+          status: "draft",
+          publishedAt: undefined,
+        });
+        await AIStudioDraftModel.updateOne(
+          { _id: id, status: "review" },
+          { $set: { status: "saved", contentId: course._id, contentSlug: course.slug } }
+        );
+        return { success: true, contentType, contentId: String(course._id), slug: course.slug, status: "draft" };
+      }
 
     const articleData = articleAIDraftSchema.parse(data);
     const duplicate = await BlogModel.exists({ slug: articleData.slug });

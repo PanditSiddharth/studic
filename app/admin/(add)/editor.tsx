@@ -66,6 +66,7 @@ function MyEditor({ className, onChange, value, height = 480, placeholder }: Edi
     <div
       className={cn("w-full overflow-hidden rounded-xl border bg-card", className)}
       data-color-mode={isDark ? "dark" : "light"}
+      suppressHydrationWarning
     >
       <MDEditor
         className="w-full"

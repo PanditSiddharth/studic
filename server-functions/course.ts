@@ -31,7 +31,7 @@ export const addOrUpdateCourse = async (course: Partial<ICourse>): Promise<Parti
         const safeCourse = { ...course, ...(thumbnailReference ? { thumbnailPublicId: thumbnailReference.publicId } : {}) };
         const courseRes = await CourseModel.findOneAndUpdate(
             { _id: course._id || new mongoose.Types.ObjectId() },
-            safeCourse, options
+            { $set: safeCourse }, options
         );
 
         if (!courseRes) return { error: "Something went wrong in processing the course" };
@@ -80,12 +80,14 @@ export async function getCourse(options: GetCourseOptions): Promise<Partial<ICou
                 select: "title description thumbnail slug status accessType price currency",
             });
 
-        if(options?.products)
-            await course.populate({
-                path: "products",
+        if(options?.products) {
+            const productPopulate = {
                 match: isAdmin ? undefined : { $or: [{ status: "published" }, { status: { $exists: false } }] },
                 select: "title slug thumbnail description price currency tags status fileName fileSize",
-            });
+            };
+            await course.populate({ path: "products", ...productPopulate });
+            await course.populate({ path: "resourceGroups.products", ...productPopulate });
+        }
 
         const result = courseFilter(course);
         if (!isAdmin && course.accessType !== "free" && Number(course.price) > 0) {

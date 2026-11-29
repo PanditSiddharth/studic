@@ -71,14 +71,16 @@ export const courseFilter = (course: any = {}): Partial<ICourse> => {
     const {
         _id, slug, tags, title, status, price, description, highlights, thumbnail, content,
         author, publishedAt, createdOn, updatedAt, accessType, currency, level,
-        language, estimatedMinutes, prerequisites, landingPage, products, externalLink, externalLinkLabel,
+        language, estimatedMinutes, prerequisites, landingPage, products, resourceGroups,
+        externalLink, externalLinkLabel,
         seoTitle, seoDescription, seoKeywords, ogImage, canonicalUrl, noindex
     }: Partial<ICourse> = course;
     return JSON.parse(JSON.stringify({
         _id: plainId(_id), slug, title, status, tags, price, description, highlights, thumbnail,
         content, author: plainId(author), publishedAt, createdOn, updatedAt,
         accessType, currency, level, language, estimatedMinutes, prerequisites, landingPage, products,
-        externalLink, externalLinkLabel, seoTitle, seoDescription, seoKeywords, ogImage, canonicalUrl, noindex
+        resourceGroups, externalLink, externalLinkLabel,
+        seoTitle, seoDescription, seoKeywords, ogImage, canonicalUrl, noindex
     }));
 };
 

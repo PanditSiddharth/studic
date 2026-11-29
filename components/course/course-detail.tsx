@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
@@ -53,6 +53,47 @@ function getDescriptionParagraphs(description: string) {
         .map((paragraph) => paragraph.trim())
         .filter(Boolean)
     );
+}
+
+function ResourceCard({ product, owned }: { product: any; owned: boolean }) {
+  const productIsFree = !Number(product.price);
+  const canDownload = Boolean(owned) && Boolean(product._id);
+  return (
+    <div className="flex min-w-0 flex-col overflow-hidden rounded-xl border bg-card">
+      <div className="relative aspect-video w-full overflow-hidden bg-muted">
+        {product.thumbnail ? (
+          <Image src={product.thumbnail} alt={product.title || ""} fill sizes="(max-width: 640px) 100vw, 40vw" className="object-cover" />
+        ) : (
+          <div className="flex h-full items-center justify-center text-muted-foreground"><Package size={18} /></div>
+        )}
+      </div>
+      <div className="flex flex-1 flex-col p-3">
+        <Link href={`/product/${product.slug}`} className="line-clamp-2 min-h-10 text-sm font-semibold leading-5 hover:text-primary">
+          {product.title}
+        </Link>
+        <div className="mt-2 flex items-center justify-between gap-2">
+          <p className="flex min-w-0 flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
+            {productIsFree ? (
+              <span className="rounded-full bg-emerald-500/10 px-1.5 py-0.5 font-medium text-emerald-600 dark:text-emerald-400">Free</span>
+            ) : owned ? (
+              <span className="rounded-full bg-emerald-500/10 px-1.5 py-0.5 font-medium text-emerald-600 dark:text-emerald-400">Included</span>
+            ) : (
+              <span>{formatPrice(product.price, product.currency)}</span>
+            )}
+          </p>
+          {canDownload ? (
+            <Button asChild size="sm" className="shrink-0 gap-1.5">
+              <a href={`/api/download/${product._id}`}><Download size={13} /> Download</a>
+            </Button>
+          ) : (
+            <Button asChild size="sm" variant="outline" className="shrink-0">
+              <Link href={`/product/${product.slug}`}>{productIsFree ? "Get free" : "Buy"}</Link>
+            </Button>
+          )}
+        </div>
+      </div>
+    </div>
+  );
 }
 
 export default function CourseDetail({
@@ -134,6 +175,48 @@ export default function CourseDetail({
     }
   };
 
+  const asideRef = useRef<HTMLElement>(null);
+  const sectionRef = useRef<HTMLElement>(null);
+  const wrapperRef = useRef<HTMLDivElement>(null);
+  const [mouseSide, setMouseSide] = useState<"left" | "right">("left");
+
+  useEffect(() => {
+    const wrapper = wrapperRef.current;
+    if (!wrapper) return;
+    const onMove = (e: MouseEvent) => {
+      const aside = asideRef.current;
+      if (!aside) return;
+      const r = aside.getBoundingClientRect();
+      setMouseSide(e.clientX < r.right ? "left" : "right");
+    };
+    wrapper.addEventListener("mousemove", onMove);
+    return () => wrapper.removeEventListener("mousemove", onMove);
+  }, []);
+
+  useEffect(() => {
+    const wrapper = wrapperRef.current;
+    if (!wrapper) return;
+    const onWheel = (e: WheelEvent) => {
+      const left = asideRef.current;
+      const right = sectionRef.current;
+      if (!left || !right) return;
+      const down = e.deltaY > 0;
+      const first = mouseSide === "left" ? left : right;
+      const second = mouseSide === "left" ? right : left;
+      const canScroll = (el: HTMLElement) =>
+        down ? el.scrollTop + el.clientHeight < el.scrollHeight - 1 : el.scrollTop > 0;
+      if (canScroll(first)) {
+        first.scrollTop += e.deltaY;
+        e.preventDefault();
+      } else if (canScroll(second)) {
+        second.scrollTop += e.deltaY;
+        e.preventDefault();
+      }
+    };
+    wrapper.addEventListener("wheel", onWheel, { passive: false });
+    return () => wrapper.removeEventListener("wheel", onWheel);
+  }, [mouseSide]);
+
   if (error || !course) {
     return (
       <div className="mx-auto flex min-h-[60vh] w-full max-w-lg flex-col items-center justify-center px-4 text-center">
@@ -146,9 +229,26 @@ export default function CourseDetail({
   }
 
   const lessons = (Array.isArray(course.content) ? course.content : []) as any[];
-  const bundledProducts = (Array.isArray(course.products) ? course.products : []).filter(
-    (product: any) => product && typeof product === "object" && product.slug
-  ) as any[];
+  const isProduct = (item: any) => item && typeof item === "object" && item.slug;
+  const resourceGroups = (Array.isArray(course.resourceGroups) ? course.resourceGroups : [])
+    .map((group: any) => ({
+      title: String(group?.title || "").trim() || "Resources",
+      products: (Array.isArray(group?.products) ? group.products : []).filter(isProduct) as any[],
+    }))
+    .filter((group) => group.products.length > 0);
+  const groupedIds = new Set(resourceGroups.flatMap((group) => group.products.map((product: any) => String(product._id || product.slug))));
+  const flatProducts = (Array.isArray(course.products) ? course.products : []).filter(isProduct) as any[];
+  const bundledProducts = Array.from(
+    new Map(
+      [...flatProducts, ...resourceGroups.flatMap((group) => group.products)].map((product: any) => [
+        String(product._id || product.slug),
+        product,
+      ])
+    ).values()
+  );
+  const ungroupedResources = resourceGroups.length
+    ? bundledProducts.filter((product: any) => !groupedIds.has(String(product._id || product.slug)))
+    : bundledProducts;
   const showLessonsArea = lessons.length > 0 || bundledProducts.length === 0;
   const isFree = course.accessType === "free" || !Number(course.price);
   const minutes = Number(course.estimatedMinutes || 0);
@@ -182,11 +282,6 @@ export default function CourseDetail({
             ) : (
               <div className="flex h-full items-center justify-center text-muted-foreground"><BookOpen size={30} /></div>
             )}
-            <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/10 to-transparent" />
-            <div className="absolute inset-x-0 bottom-0 p-4 text-white">
-              <p className="text-[11px] font-medium uppercase tracking-[0.18em] text-white/70">Course</p>
-              <h1 className="mt-1 line-clamp-2 text-lg font-semibold leading-6">{course.title}</h1>
-            </div>
             {owned && (
               <span className="absolute right-3 top-3 inline-flex items-center gap-1 rounded-full bg-emerald-500/90 px-2.5 py-1 text-[11px] font-semibold text-white">
                 <BadgeCheck size={12} /> Enrolled
@@ -195,6 +290,34 @@ export default function CourseDetail({
           </div>
 
           <div className="space-y-4 p-5">
+            <div>
+              <p className="text-[11px] font-medium uppercase tracking-[0.18em] text-muted-foreground">Course</p>
+              <h1 className="mt-1 text-lg font-semibold leading-6">{course.title}</h1>
+            </div>
+
+            <div className="border-t pt-4" id="course-access">
+              <div className="flex items-center justify-between gap-3">
+                <div>
+                  <p className="text-[11px] uppercase tracking-wider text-muted-foreground">Access</p>
+                  <p className="mt-0.5 text-xl font-semibold">{isFree ? "Free" : formatPrice(course.price, course.currency)}</p>
+                </div>
+                {pending && !owned && (
+                  <span className="rounded-full bg-amber-500/10 px-2.5 py-1 text-[11px] font-medium text-amber-600 dark:text-amber-400">Order pending</span>
+                )}
+                <div className="shrink-0">
+                  {owned ? (
+                    <Button asChild className="gap-2">
+                      <a href="#course-content"><PlayCircle size={16} /> Continue</a>
+                    </Button>
+                  ) : (
+                    <Button className="gap-2" onClick={enroll} disabled={busy || (pending && isFree)}>
+                      {busy ? <Loader2 size={16} className="animate-spin" /> : <ShieldCheck size={16} />}
+                      {isFree ? pending ? "Awaiting" : "Enroll free" : pending ? "Pay now" : "Buy course"}
+                    </Button>
+                  )}
+                </div>
+              </div>
+            </div>
             {courseDescription && (
               <Dialog>
                 <div>
@@ -231,6 +354,10 @@ export default function CourseDetail({
                 <p className="mt-0.5 font-medium">{lessons.length}</p>
               </div>
               <div className="rounded-lg border bg-muted/30 px-3 py-2">
+                <p className="text-muted-foreground">Resources</p>
+                <p className="mt-0.5 font-medium">{bundledProducts.length}</p>
+              </div>
+              <div className="rounded-lg border bg-muted/30 px-3 py-2">
                 <p className="text-muted-foreground">Level</p>
                 <p className="mt-0.5 font-medium">{course.level ? levelLabels[course.level] || course.level : "All levels"}</p>
               </div>
@@ -238,76 +365,36 @@ export default function CourseDetail({
                 <p className="text-muted-foreground">Duration</p>
                 <p className="mt-0.5 flex items-center gap-1 font-medium">{duration ? <><Clock3 size={12} /> {duration}</> : "Self paced"}</p>
               </div>
-              <div className="rounded-lg border bg-muted/30 px-3 py-2">
+              <div className="col-span-2 rounded-lg border bg-muted/30 px-3 py-2">
                 <p className="text-muted-foreground">Language</p>
                 <p className="mt-0.5 flex items-center gap-1 font-medium"><Globe2 size={12} /> {course.language || "English"}</p>
               </div>
             </div>
 
-            <div className="border-t pt-4" id="course-access">
-              <div className="flex items-end justify-between">
-                <div>
-                  <p className="text-[11px] uppercase tracking-wider text-muted-foreground">Access</p>
-                  <p className="mt-0.5 text-xl font-semibold">{isFree ? "Free" : formatPrice(course.price, course.currency)}</p>
-                </div>
-                {pending && !owned && (
-                  <span className="rounded-full bg-amber-500/10 px-2.5 py-1 text-[11px] font-medium text-amber-600 dark:text-amber-400">Order pending</span>
-                )}
-              </div>
-
+            {course._id ? (
               <div className="mt-3">
-                {owned ? (
-                  <Button asChild className="w-full gap-2">
-                    <a href="#course-content"><PlayCircle size={16} /> Continue course</a>
-                  </Button>
-                ) : (
-                  <Button className="w-full gap-2" onClick={enroll} disabled={busy || (pending && isFree)}>
-                    {busy ? <Loader2 size={16} className="animate-spin" /> : <ShieldCheck size={16} />}
-                    {isFree ? pending ? "Awaiting confirmation" : "Enroll for free" : pending ? "Pay now" : "Buy course"}
-                  </Button>
-                )}
+                <FollowButton type="course" targetId={String(course._id)} label={String(course.title || "")} />
               </div>
+            ) : null}
 
-              {course._id ? (
-                <div className="mt-3">
-                  <FollowButton type="course" targetId={String(course._id)} label={String(course.title || "")} />
+            {course.externalLink ? (
+              <Button asChild variant="outline" className="mt-2 w-full gap-2">
+                <a href={course.externalLink} target="_blank" rel="noopener noreferrer">
+                  <ExternalLink size={15} /> {course.externalLinkLabel || "Playlist"}
+                </a>
+              </Button>
+            ) : null}
+
+            {owned && access?.progressPercent ? (
+              <div className="mt-3">
+                <div className="flex items-center justify-between text-[11px] text-muted-foreground">
+                  <span>Progress</span><span>{access.progressPercent}%</span>
                 </div>
-              ) : null}
-
-              {course.externalLink ? (
-                <Button asChild variant="outline" className="mt-2 w-full gap-2">
-                  <a href={course.externalLink} target="_blank" rel="noopener noreferrer">
-                    <ExternalLink size={15} /> {course.externalLinkLabel || "Playlist"}
-                  </a>
-                </Button>
-              ) : null}
-
-              {!access?.signedIn && (
-                <p className="mt-2 text-center text-[11px] text-muted-foreground">
-                  {isFree ? "Sign in to enroll in this course." : "Sign in to purchase this course."}
-                </p>
-              )}
-              {needsPurchase && access?.signedIn && !pending && (
-                <p className="mt-2 text-center text-[11px] leading-4 text-muted-foreground">
-                  All {lessons.length} lesson{lessons.length === 1 ? "" : "s"} unlock after purchase.
-                </p>
-              )}
-              {pending && !owned && (
-                <p className="mt-2 text-center text-[11px] leading-4 text-muted-foreground">
-                  Previous order <span className="font-medium text-foreground">{access?.orderId}</span> is still pending.
-                </p>
-              )}
-              {owned && access?.progressPercent ? (
-                <div className="mt-3">
-                  <div className="flex items-center justify-between text-[11px] text-muted-foreground">
-                    <span>Progress</span><span>{access.progressPercent}%</span>
-                  </div>
-                  <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-muted">
-                    <div className="h-full rounded-full bg-primary" style={{ width: `${access.progressPercent}%` }} />
-                  </div>
+                <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-muted">
+                  <div className="h-full rounded-full bg-primary" style={{ width: `${access.progressPercent}%` }} />
                 </div>
-              ) : null}
-            </div>
+              </div>
+            ) : null}
 
             {course.tags?.length ? (
               <div className="flex flex-wrap gap-1.5 border-t pt-4">
@@ -456,48 +543,30 @@ export default function CourseDetail({
                 </span>
               </div>
 
-              <div className="mt-4 grid gap-3 sm:grid-cols-2">
-                {bundledProducts.map((product) => {
-                  const productIsFree = !Number(product.price);
-                  const canDownload = Boolean(owned) && Boolean(product._id);
-                  return (
-                    <div key={String(product._id || product.slug)} className="flex min-w-0 flex-col overflow-hidden rounded-xl border bg-card">
-                      <div className="relative aspect-video w-full overflow-hidden bg-muted">
-                        {product.thumbnail ? (
-                          <Image src={product.thumbnail} alt={product.title || ""} fill sizes="(max-width: 640px) 100vw, 40vw" className="object-cover" />
-                        ) : (
-                          <div className="flex h-full items-center justify-center text-muted-foreground"><Package size={18} /></div>
-                        )}
-                      </div>
-                      <div className="flex flex-1 flex-col p-3">
-                        <Link href={`/product/${product.slug}`} className="line-clamp-2 min-h-10 text-sm font-semibold leading-5 hover:text-primary">
-                          {product.title}
-                        </Link>
-                        <div className="mt-2 flex items-center justify-between gap-2">
-                          <p className="flex min-w-0 flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
-                            {productIsFree ? (
-                              <span className="rounded-full bg-emerald-500/10 px-1.5 py-0.5 font-medium text-emerald-600 dark:text-emerald-400">Free</span>
-                            ) : owned ? (
-                              <span className="rounded-full bg-emerald-500/10 px-1.5 py-0.5 font-medium text-emerald-600 dark:text-emerald-400">Included</span>
-                            ) : (
-                              <span>{formatPrice(product.price, product.currency)}</span>
-                            )}
-                          </p>
-                          {canDownload ? (
-                            <Button asChild size="sm" className="shrink-0 gap-1.5">
-                              <a href={`/api/download/${product._id}`}><Download size={13} /> Download</a>
-                            </Button>
-                          ) : (
-                            <Button asChild size="sm" variant="outline" className="shrink-0">
-                              <Link href={`/product/${product.slug}`}>{productIsFree ? "Get free" : "Buy"}</Link>
-                            </Button>
-                          )}
-                        </div>
+              {resourceGroups.length > 0 ? (
+                <div className="space-y-8">
+                  {resourceGroups.map((group, index) => (
+                    <div key={`${group.title}-${index}`}>
+                      <h3 className="mb-3 text-base font-semibold tracking-tight">{group.title}</h3>
+                      <div className="grid gap-3 sm:grid-cols-2">
+                        {group.products.map((product: any) => <ResourceCard key={String(product._id || product.slug)} product={product} owned={owned} />)}
                       </div>
                     </div>
-                  );
-                })}
-              </div>
+                  ))}
+                  {ungroupedResources.length > 0 && (
+                    <div>
+                      <h3 className="mb-3 text-base font-semibold tracking-tight">More resources</h3>
+                      <div className="grid gap-3 sm:grid-cols-2">
+                        {ungroupedResources.map((product: any) => <ResourceCard key={String(product._id || product.slug)} product={product} owned={owned} />)}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              ) : (
+                <div className="mt-4 grid gap-3 sm:grid-cols-2">
+                  {bundledProducts.map((product: any) => <ResourceCard key={String(product._id || product.slug)} product={product} owned={owned} />)}
+                </div>
+              )}
             </div>
           )}
         </section>

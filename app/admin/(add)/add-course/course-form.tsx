@@ -145,6 +145,12 @@ export default function AddCourseForm({
         price: data.accessType === "paid" ? data.price : 0,
         content: toIdList(data.content),
         products: toIdList(data.products),
+        resourceGroups: Array.isArray(data.resourceGroups)
+          ? data.resourceGroups.map((group: any) => ({
+              title: String(group?.title || "").trim(),
+              products: toIdList(group?.products),
+            }))
+          : [],
         publishedAt,
       });
 
@@ -376,15 +382,15 @@ export default function AddCourseForm({
             </FormSection>
 
             <FormSection
-              title="Included downloads"
-              description="Attach products such as PDFs, notes or templates. Enrolled students can download them from the course page."
+              title="Included resources"
+              description="Attach products (PDFs, notes, templates) to this course. Group them with titles so long lists stay organised."
               icon={Package}
             >
               <MyField
                 form={form}
                 name="products"
-                label="Products"
-                description="Paid products stay locked until a student enrolls or buys them separately."
+                label="General resources"
+                description="Products that are not part of a titled group. Paid products stay locked until a student enrolls."
                 input={(field) => (
                   <ProductPicker
                     value={toIdList(field.value)}
@@ -394,6 +400,57 @@ export default function AddCourseForm({
                   />
                 )}
               />
+              {Array.isArray(watched.resourceGroups) && watched.resourceGroups.length ? (
+                <div className="space-y-3">
+                  {watched.resourceGroups.map((group: any, index: number) => (
+                    <div key={index} className="space-y-3 rounded-xl border bg-background p-3">
+                      <div className="flex items-center gap-2">
+                        <Input
+                          value={group?.title ?? ""}
+                          onChange={(event) => {
+                            const next = [...(watched.resourceGroups ?? [])];
+                            next[index] = { ...next[index], title: event.target.value };
+                            form.setValue("resourceGroups", next as any, { shouldDirty: true });
+                          }}
+                          placeholder="Group title, e.g. Block 1 — Unit 1 notes"
+                          maxLength={120}
+                        />
+                        <button
+                          type="button"
+                          aria-label="Remove group"
+                          onClick={() => {
+                            const next = (watched.resourceGroups ?? []).filter((_: any, i: number) => i !== index);
+                            form.setValue("resourceGroups", next as any, { shouldDirty: true });
+                          }}
+                          className="rounded-md p-2 text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive"
+                        >
+                          <Trash2 size={15} />
+                        </button>
+                      </div>
+                      <ProductPicker
+                        value={toIdList(group?.products)}
+                        onChange={(ids) => {
+                          const next = [...(watched.resourceGroups ?? [])];
+                          next[index] = { ...next[index], products: ids };
+                          form.setValue("resourceGroups", next as any, { shouldDirty: true });
+                        }}
+                        options={productOptions}
+                        placeholder="Search products for this group…"
+                      />
+                    </div>
+                  ))}
+                </div>
+              ) : null}
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => {
+                  const next = [...(watched.resourceGroups ?? []), { title: "", products: [] }];
+                  form.setValue("resourceGroups", next as any, { shouldDirty: true });
+                }}
+              >
+                <Plus size={15} /> Add resource group
+              </Button>
             </FormSection>
           </div>
 
@@ -565,6 +622,8 @@ export default function AddCourseForm({
           </aside>
         </div>
 
+        <input type="hidden" {...form.register("resourceGroups")} />
+
         <FormActionsBar
           hint={form.formState.isDirty ? "You have unsaved changes." : isEditing ? "Editing an existing course." : "Nothing saved yet."}
         >
@@ -587,3 +646,4 @@ export default function AddCourseForm({
     </Form>
   );
 }
+

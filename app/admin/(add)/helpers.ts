@@ -47,6 +47,12 @@ export const getCourseDefault = (initial: Partial<ICourse> = {}) => {
     noindex: initial?.noindex || false,
     content: initial?.content || [],
     products: toIdList(initial?.products),
+    resourceGroups: Array.isArray(initial?.resourceGroups)
+      ? initial.resourceGroups.map((group) => ({
+          title: group?.title || "",
+          products: toIdList(group?.products),
+        }))
+      : [],
     author: initial?.author ? String(initial.author) : "",
   };
 };

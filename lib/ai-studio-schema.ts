@@ -8,9 +8,19 @@ const urlOrEmpty = z.string().trim().url().refine((value) => {
     return false;
   }
 }).or(z.literal(""));
+
 const slugSchema = z.string().trim().min(1, "A title that creates a URL slug is required").max(180)
   .regex(/^(?!-)(?!.*--)[a-z0-9-]+(?<!-)$/, "Use lowercase letters, numbers and single hyphens");
 const tagsSchema = z.array(z.string().trim().min(1).max(60)).max(30);
+
+const seoFields = {
+  seoTitle: z.string().trim().max(160).default(""),
+  seoDescription: z.string().trim().max(320).default(""),
+  seoKeywords: tagsSchema,
+  ogImage: urlOrEmpty,
+  canonicalUrl: z.string().trim().max(2048).default(""),
+  noindex: z.boolean().default(false),
+};
 
 export const productAIDraftSchema = z.object({
   slug: slugSchema,
@@ -25,6 +35,7 @@ export const productAIDraftSchema = z.object({
   externalLink: urlOrEmpty,
   externalLinkLabel: z.string().max(40),
   downloadLimit: z.number().int().positive().nullable(),
+  ...seoFields,
 });
 
 export const articleAIDraftSchema = z.object({
@@ -38,15 +49,36 @@ export const articleAIDraftSchema = z.object({
   products: z.array(z.string()).max(50),
   course: z.string().trim().optional().transform((value) => value || undefined),
   estimatedMinutes: z.number().int().min(0).max(1440),
-  seoTitle: z.string().max(160),
-  seoDescription: z.string().max(320),
   externalLink: urlOrEmpty,
   externalLinkLabel: z.string().max(40),
+  ...seoFields,
+});
+
+export const courseAIDraftSchema = z.object({
+  slug: slugSchema,
+  title: z.string().trim().min(1, "Title is required").max(160),
+  description: z.string().max(10000),
+  highlights: z.string().max(10000).default(""),
+  thumbnail: urlOrEmpty,
+  tags: tagsSchema,
+  accessType: z.enum(["free", "paid"]).default("free"),
+  price: z.number().finite().min(0),
+  currency: z.string().trim().length(3).default("INR"),
+  level: z.enum(["beginner", "intermediate", "advanced", "all-levels"]).default("all-levels"),
+  language: z.string().trim().max(40).default(""),
+  estimatedMinutes: z.number().int().min(0).max(100000).default(0),
+  prerequisites: tagsSchema,
+  externalLink: urlOrEmpty,
+  externalLinkLabel: z.string().max(40),
+  landingPage: z.string().trim().max(2048).default(""),
+  products: z.array(z.string()).max(50),
+  ...seoFields,
 });
 
 export type ProductAIDraft = z.infer<typeof productAIDraftSchema>;
 export type ArticleAIDraft = z.infer<typeof articleAIDraftSchema>;
-export type AIDraftData = ProductAIDraft | ArticleAIDraft;
+export type CourseAIDraft = z.infer<typeof courseAIDraftSchema>;
+export type AIDraftData = ProductAIDraft | ArticleAIDraft | CourseAIDraft;
 export type ParsedAIImportRow = { contentType: AIContentType; data: AIDraftData; index: number };
 export type AIImportError = { index: number; message: string };
 
@@ -72,6 +104,16 @@ function numberOrDefault(value: unknown, fallback: number) {
   return Number.isFinite(parsed) ? parsed : Number.NaN;
 }
 
+function boolOrDefault(value: unknown, fallback: boolean) {
+  if (typeof value === "boolean") return value;
+  if (typeof value === "string") {
+    const v = value.trim().toLowerCase();
+    if (v === "true" || v === "1" || v === "yes") return true;
+    if (v === "false" || v === "0" || v === "no") return false;
+  }
+  return fallback;
+}
+
 export function slugifyAIContent(value: string) {
   return value.normalize("NFKD")
     .replace(/[\u0300-\u036f]/g, "")
@@ -95,6 +137,12 @@ export function normalizeAIDraft(contentType: AIContentType, raw: unknown) {
     tags: stringList(source.tags),
     externalLink: text(source.externalLink),
     externalLinkLabel: text(source.externalLinkLabel),
+    seoTitle: text(source.seoTitle),
+    seoDescription: text(source.seoDescription),
+    seoKeywords: stringList(source.seoKeywords),
+    ogImage: text(source.ogImage),
+    canonicalUrl: text(source.canonicalUrl),
+    noindex: boolOrDefault(source.noindex, false),
   };
   const numericPrice = numberOrDefault(source.price, 0);
 
@@ -113,6 +161,24 @@ export function normalizeAIDraft(contentType: AIContentType, raw: unknown) {
     return { success: true as const, contentType, data: parsed.data };
   }
 
+  if (contentType === "course") {
+    const parsed = courseAIDraftSchema.safeParse({
+      ...common,
+      highlights: text(source.highlights),
+      accessType: text(source.accessType) === "paid" ? "paid" : "free",
+      price: numericPrice,
+      currency: (text(source.currency) || "INR").toUpperCase(),
+      level: text(source.level) || "all-levels",
+      language: text(source.language),
+      estimatedMinutes: numberOrDefault(source.estimatedMinutes, 0),
+      prerequisites: stringList(source.prerequisites),
+      landingPage: text(source.landingPage),
+      products: stringList(source.products),
+    });
+    if (!parsed.success) return { success: false as const, error: parsed.error.issues.map((issue) => `${issue.path.join(".") || "item"}: ${issue.message}`).join("; ") };
+    return { success: true as const, contentType, data: parsed.data };
+  }
+
   const parsed = articleAIDraftSchema.safeParse({
     ...common,
     content: text(source.content),
@@ -120,8 +186,8 @@ export function normalizeAIDraft(contentType: AIContentType, raw: unknown) {
     products: stringList(source.products),
     course: text(source.course),
     estimatedMinutes: numberOrDefault(source.estimatedMinutes, 0),
-    seoTitle: text(source.seoTitle),
-    seoDescription: text(source.seoDescription),
+    externalLink: text(source.externalLink),
+    externalLinkLabel: text(source.externalLinkLabel),
   });
   if (!parsed.success) return { success: false as const, error: parsed.error.issues.map((issue) => `${issue.path.join(".") || "item"}: ${issue.message}`).join("; ") };
   return { success: true as const, contentType, data: parsed.data };
@@ -141,6 +207,7 @@ function getImportRows(value: unknown): Array<{ contentType?: string; data: unkn
   if (Array.isArray(source.products)) rows.push(...source.products.map((data) => ({ contentType: "product", data, original: { type: "product", data } })));
   if (Array.isArray(source.articles)) rows.push(...source.articles.map((data) => ({ contentType: "article", data, original: { type: "article", data } })));
   if (Array.isArray(source.blogs)) rows.push(...source.blogs.map((data) => ({ contentType: "article", data, original: { type: "article", data } })));
+  if (Array.isArray(source.courses)) rows.push(...source.courses.map((data) => ({ contentType: "course", data, original: { type: "course", data } })));
   if (rows.length) return rows;
   if (Array.isArray(source.items) && typeof source.type === "string") {
     return source.items.map((data) => ({ contentType: source.type as string, data, original: { type: source.type, data } }));
@@ -160,7 +227,7 @@ export function parseAIImportText(input: string) {
   if (!sourceRows.length) {
     return {
       rows: [] as ParsedAIImportRow[],
-      errors: [{ index: 0, message: "Use an array of typed items, or an object with products/articles arrays." }],
+      errors: [{ index: 0, message: "Use an array of typed items, or an object with products/articles/courses arrays." }],
       invalidRows: [] as unknown[],
     };
   }
@@ -174,12 +241,12 @@ export function parseAIImportText(input: string) {
   const seenSlugs = new Set<string>();
   sourceRows.forEach((row, index) => {
     const normalizedType = row.contentType === "blog" ? "article" : row.contentType;
-    if (normalizedType !== "article" && normalizedType !== "product") {
-      errors.push({ index: index + 1, message: "Set type to `article` or `product`." });
+    if (normalizedType !== "article" && normalizedType !== "product" && normalizedType !== "course") {
+      errors.push({ index: index + 1, message: "Set type to `article`, `product`, or `course`." });
       invalidRows.push(row.original);
       return;
     }
-    const result = normalizeAIDraft(normalizedType, row.data);
+    const result = normalizeAIDraft(normalizedType as AIContentType, row.data);
     if (!result.success) {
       errors.push({ index: index + 1, message: result.error });
       invalidRows.push(row.original);

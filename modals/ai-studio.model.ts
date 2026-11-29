@@ -1,7 +1,7 @@
 import mongoose, { Schema, type Model } from "mongoose";
 
 export type AIProviderProtocol = "ollama" | "openai-compatible" | "openai" | "gemini" | "anthropic";
-export type AIContentType = "product" | "article";
+export type AIContentType = "product" | "article" | "course";
 
 export interface IAIStudioProvider {
   id: string;
@@ -63,7 +63,7 @@ const AIStudioSettingsSchema = new Schema<IAIStudioSettings>(
 
 const AIStudioDraftSchema = new Schema<IAIStudioDraft>(
   {
-    contentType: { type: String, enum: ["product", "article"], required: true, index: true },
+    contentType: { type: String, enum: ["product", "article", "course"], required: true, index: true },
     source: { type: String, enum: ["ai", "json"], required: true },
     status: { type: String, enum: ["review", "saved"], default: "review", index: true },
     data: { type: Schema.Types.Mixed, required: true },
