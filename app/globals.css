@@ -100,3 +100,31 @@ body {
   display: inline-block !important;
   margin: 1px !important;
 }
+
+/* Markdown preview ships GitHub table styles that follow the OS color scheme.
+   Force tables inside course highlights to follow the site theme instead. */
+.course-highlights table {
+  display: block;
+  width: 100%;
+  overflow-x: auto;
+}
+
+.wmde-markdown.course-highlights table th,
+.wmde-markdown.course-highlights table td {
+  border: 1px solid hsl(var(--border)) !important;
+  padding: 8px 12px;
+  color: hsl(var(--foreground)) !important;
+}
+
+.wmde-markdown.course-highlights table tr {
+  background-color: transparent !important;
+}
+
+.wmde-markdown.course-highlights table th {
+  background-color: hsl(var(--muted) / 0.7) !important;
+  font-weight: 600;
+}
+
+.wmde-markdown.course-highlights table tr:nth-child(2n) {
+  background-color: hsl(var(--muted) / 0.35) !important;
+}

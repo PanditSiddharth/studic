@@ -418,7 +418,7 @@ export default function CourseDetail({
               </div>
               <MarkdownPreview
                 source={highlights}
-                data-color-mode={colorMode}
+                wrapperElement={{ "data-color-mode": colorMode }}
                 className={cn(
                   "course-highlights max-w-none bg-transparent text-sm leading-6",
                   "[&_h1]:!mb-3 [&_h1]:!mt-0 [&_h1]:!text-xl [&_h1]:!font-semibold [&_h1]:!leading-tight",
