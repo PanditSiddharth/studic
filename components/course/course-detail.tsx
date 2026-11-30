@@ -55,6 +55,8 @@ function getDescriptionParagraphs(description: string) {
     );
 }
 
+const resourceGridClass = "grid gap-3 sm:grid-cols-2 xl:grid-cols-3";
+
 function ResourceCard({ product, owned }: { product: any; owned: boolean }) {
   const productIsFree = !Number(product.price);
   const canDownload = Boolean(owned) && Boolean(product._id);
@@ -62,7 +64,7 @@ function ResourceCard({ product, owned }: { product: any; owned: boolean }) {
     <div className="flex min-w-0 flex-col overflow-hidden rounded-xl border bg-card">
       <div className="relative aspect-video w-full overflow-hidden bg-muted">
         {product.thumbnail ? (
-          <Image src={product.thumbnail} alt={product.title || ""} fill sizes="(max-width: 640px) 100vw, 40vw" className="object-cover" />
+          <Image src={product.thumbnail} alt={product.title || ""} fill sizes="(max-width: 640px) 100vw, (max-width: 1280px) 50vw, 33vw" className="object-cover" />
         ) : (
           <div className="flex h-full items-center justify-center text-muted-foreground"><Package size={18} /></div>
         )}
@@ -270,18 +272,18 @@ export default function CourseDetail({
   };
 
   return (
-    <div className="mx-auto w-full max-w-6xl px-4 py-6 sm:px-6 lg:px-8">
+    <div className="mx-auto w-full max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
       <nav className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
         <Link href="/courses" className="hover:text-foreground">Courses</Link>
         <span>/</span>
         <span className="line-clamp-1 max-w-[60vw] text-foreground">{course.title}</span>
       </nav>
 
-      <div className="mt-4 grid gap-6 lg:grid-cols-[minmax(0,380px)_minmax(0,1fr)] lg:items-start">
+      <div className="mt-4 grid gap-6 lg:grid-cols-[minmax(0,360px)_minmax(0,1fr)] lg:items-start xl:grid-cols-[minmax(0,340px)_minmax(0,1fr)]">
         <aside className="overflow-hidden rounded-2xl border bg-card lg:sticky lg:top-20">
           <div className="relative aspect-video bg-muted">
             {course.thumbnail ? (
-              <Image src={course.thumbnail} alt={course.title || "Course cover"} fill sizes="(max-width: 1024px) 100vw, 380px" className="object-cover" priority />
+              <Image src={course.thumbnail} alt={course.title || "Course cover"} fill sizes="(max-width: 1024px) 100vw, 340px" className="object-cover" priority />
             ) : (
               <div className="flex h-full items-center justify-center text-muted-foreground"><BookOpen size={30} /></div>
             )}
@@ -537,7 +539,7 @@ export default function CourseDetail({
                     <Package size={12} /> Included downloads
                   </p>
                   <h2 className="mt-1 text-xl font-semibold tracking-tight">Resources bundled with this course</h2>
-                  <p className="mt-1 text-sm text-muted-foreground">
+                  <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
                     Free files are open to everyone. Paid files unlock with enrollment or can be bought separately.
                   </p>
                 </div>
@@ -551,7 +553,7 @@ export default function CourseDetail({
                   {resourceGroups.map((group, index) => (
                     <div key={`${group.title}-${index}`}>
                       <h3 className="mb-3 text-base font-semibold tracking-tight">{group.title}</h3>
-                      <div className="grid gap-3 sm:grid-cols-2">
+                      <div className={resourceGridClass}>
                         {group.products.map((product: any) => <ResourceCard key={String(product._id || product.slug)} product={product} owned={owned} />)}
                       </div>
                     </div>
@@ -559,14 +561,14 @@ export default function CourseDetail({
                   {ungroupedResources.length > 0 && (
                     <div>
                       <h3 className="mb-3 text-base font-semibold tracking-tight">More resources</h3>
-                      <div className="grid gap-3 sm:grid-cols-2">
+                      <div className={resourceGridClass}>
                         {ungroupedResources.map((product: any) => <ResourceCard key={String(product._id || product.slug)} product={product} owned={owned} />)}
                       </div>
                     </div>
                   )}
                 </div>
               ) : (
-                <div className="mt-4 grid gap-3 sm:grid-cols-2">
+                <div className={cn(resourceGridClass, "mt-4")}>
                   {bundledProducts.map((product: any) => <ResourceCard key={String(product._id || product.slug)} product={product} owned={owned} />)}
                 </div>
               )}
