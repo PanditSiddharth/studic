@@ -124,6 +124,9 @@ export default function RootLayout({
             crossOrigin="anonymous"
           />
         )}
+
+        <meta name="monetag" content="c892bb506a1d3c9daca81af0edd0b552">
+        
       </head>
       <body
         className={`${geistSans.variable} ${geistMono.variable} ${tdb.variable} antialiased relative w-full h-full `}
