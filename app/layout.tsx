@@ -124,7 +124,14 @@ export default function RootLayout({
             crossOrigin="anonymous"
           />
         )}
-
+        {process.env.NODE_ENV === "production" && (
+        <script
+        async
+        src="https://quge5.com/88/tag.min.js"
+        data-zone="321914"
+        data-cfasync="false"
+        />
+        )}
         <meta name="monetag" content="c892bb506a1d3c9daca81af0edd0b552" />
         
       </head>
