@@ -19,8 +19,8 @@ const csp = [
     "https://apis.google.com",
     "https://*.google.com",
     "https://quge5.com",
-    "https://auqot.com", "https://ekhay.com",  "https://b3mny.com", "https://3nbf4.com",
-    "https://3nbf4.com; "
+    "https://auqot.com", "https://ekhay.com",  "https://b3mny.com",
+    "https://3nbf4.com"
   ].join(" "),
   // accounts.google.com/gsi/style is needed for the Google Sign-In button styles
   "style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style",
