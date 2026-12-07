@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { usePathname, useRouter } from "next/navigation";
@@ -41,8 +41,12 @@ export default function ProductDetail({ slug, initialData }: { slug: string; ini
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [copied, setCopied] = useState(false);
+  // The theme is only known in the browser, so the server HTML always renders
+  // "light". Switching after mount avoids a hydration mismatch.
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => setMounted(true), []);
 
-  const colorMode = ["dark", "blue"].includes((theme === "system" ? systemTheme : theme) as string) ? "dark" : "light";
+  const colorMode = mounted && ["dark", "blue"].includes((theme === "system" ? systemTheme : theme) as string) ? "dark" : "light";
 
   const applyProductResult = useCallback((result: Awaited<ReturnType<typeof getPublishedProduct>>) => {
     if ("error" in result) {
