@@ -7,6 +7,7 @@ import { signOut, useSession } from "next-auth/react";
 import Image from "next/image";
 import {
   Bell, BookOpen, FileText, LayoutDashboard, Library, LogOut, Menu, MessageCircle, Package, Settings2,
+  Video,
 } from "lucide-react";
 import { NavbarDropdown } from "./navbar-dropdown";
 import NotificationBell from "@/components/notifications/notification-bell";
@@ -23,6 +24,12 @@ const links = [
   { href: "/courses", label: "Courses", icon: BookOpen },
   { href: "/products", label: "Products", icon: Package },
   { href: "/blogs", label: "Articles", icon: FileText },
+  {
+    href: "https://www.youtube.com/@studic2",
+    label: "Videos",
+    icon: Video,
+    external: true,
+  },
 ];
 
 const isLinkActive = (pathname: string, href: string) =>
@@ -49,6 +56,20 @@ export default function Navbar() {
             <nav className="hidden items-center gap-1 md:flex" aria-label="Main">
               {links.map((link) => {
                 const active = isLinkActive(pathname, link.href);
+                if (link.external) {
+                  return (
+                    <a
+                      key={link.href}
+                      href={link.href}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="rounded-lg px-3 py-2 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted/70 hover:text-foreground"
+                    >
+                      {link.label}
+                    </a>
+                  );
+                }
+
                 return (
                   <Link
                     key={link.href}
