@@ -125,7 +125,7 @@ export default function RootLayout({
           />
         )}
 
-        <meta name="monetag" content="c892bb506a1d3c9daca81af0edd0b552">
+        <meta name="monetag" content="c892bb506a1d3c9daca81af0edd0b552" />
         
       </head>
       <body
