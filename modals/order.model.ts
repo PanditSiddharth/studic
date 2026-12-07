@@ -17,6 +17,8 @@ export interface IOrder {
   currency?: string;
   paymentProvider?: PaymentProvider;
   providerOrderId?: string;
+  /** Every PayU txnid tried for this order (a retry needs a new txnid). */
+  providerTxnIds?: string[];
   providerPaymentId?: string;
   failureReason?: string;
   paidAt?: Date;
@@ -39,6 +41,7 @@ const OrderSchema = new Schema<IOrder>(
     currency: { type: String, uppercase: true, default: "INR", maxlength: 3 },
     paymentProvider: { type: String, enum: ["phonepe", "razorpay", "payu", "manual", "other"], default: "phonepe" },
     providerOrderId: { type: String, index: true, sparse: true },
+    providerTxnIds: { type: [String], default: undefined, index: true },
     providerPaymentId: { type: String, index: true, sparse: true },
     failureReason: { type: String, maxlength: 1000 },
     paidAt: { type: Date },

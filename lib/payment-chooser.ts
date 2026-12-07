@@ -86,6 +86,64 @@ export function chooseProvider(providers: PaymentProvider[]): Promise<PaymentPro
   });
 }
 
+/** Asks for a 10-digit mobile number (PayU requires one). Resolves null if they close it. */
+export function askPhoneNumber(): Promise<string | null> {
+  return new Promise((resolve) => {
+    const root = overlay();
+    const card = el("div", "w-full max-w-sm rounded-2xl border bg-background p-5 text-foreground shadow-2xl");
+    const input = el("input", "mt-4 w-full rounded-xl border bg-card px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-primary");
+    input.type = "tel";
+    input.inputMode = "numeric";
+    input.maxLength = 14;
+    input.placeholder = "10-digit mobile number";
+    input.autocomplete = "tel-national";
+    const error = el("p", "mt-2 hidden text-xs text-red-600", "Please enter a valid 10-digit mobile number.");
+
+    const close = (value: string | null) => {
+      document.removeEventListener("keydown", onKey);
+      root.remove();
+      resolve(value);
+    };
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") close(null);
+    };
+    document.addEventListener("keydown", onKey);
+
+    const submit = () => {
+      const digits = input.value.replace(/\D/g, "").slice(-10);
+      if (digits.length !== 10) {
+        error.classList.remove("hidden");
+        input.focus();
+        return;
+      }
+      close(digits);
+    };
+    input.addEventListener("keydown", (event) => {
+      if (event.key === "Enter") submit();
+    });
+
+    const go = el("button", "mt-4 w-full rounded-xl bg-primary px-4 py-2 text-sm font-medium text-primary-foreground", "Continue to PayU");
+    go.type = "button";
+    go.onclick = submit;
+    const cancel = el("button", "mt-2 w-full rounded-xl py-2 text-sm text-muted-foreground hover:text-foreground", "Cancel");
+    cancel.type = "button";
+    cancel.onclick = () => close(null);
+
+    card.append(
+      el("h2", "text-lg font-semibold", "Mobile number needed"),
+      el("p", "mt-1 text-sm text-muted-foreground", "PayU needs your mobile number to start the payment."),
+      el("p", "text-sm text-muted-foreground", "PayU se payment ke liye mobile number zaroori hai."),
+      input,
+      error,
+      go,
+      cancel
+    );
+    root.append(card);
+    document.body.append(root);
+    input.focus();
+  });
+}
+
 function showNotice(title: string, message: string, tone: "ok" | "bad") {
   const root = overlay();
   const card = el("div", "w-full max-w-sm rounded-2xl border bg-background p-5 text-center text-foreground shadow-2xl");

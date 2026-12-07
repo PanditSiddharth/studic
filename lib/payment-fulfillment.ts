@@ -55,16 +55,15 @@ export async function markOrderPaid(order: IOrder, provider: PaymentProvider, pa
 }
 
 /**
- * PayU txnid is `<orderId>-<6 chars>` and changes on every attempt, so a late
- * payment for an older attempt still maps back to its order via the prefix.
+ * Every PayU attempt uses a new txnid, all remembered on the order, so a late
+ * payment for an older attempt still maps back to its order.
  */
 export async function findPayUOrder(txnid: string) {
   if (!txnid) return null;
-  const direct = await OrderModel.findOne({ providerOrderId: txnid, paymentProvider: "payu" });
-  if (direct) return direct;
-  const orderId = txnid.slice(0, -7);
-  if (!orderId) return null;
-  return OrderModel.findOne({ orderId, paymentProvider: "payu" });
+  return OrderModel.findOne({
+    paymentProvider: "payu",
+    $or: [{ providerOrderId: txnid }, { providerTxnIds: txnid }],
+  });
 }
 
 export async function findRazorpayOrder(razorpayOrderId: string) {

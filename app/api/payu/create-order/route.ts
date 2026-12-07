@@ -10,12 +10,17 @@ import { UserModel } from "@/modals/user.model";
 import { buildPayUHash, getPayUConfig } from "@/lib/payu";
 import { getSessionUser } from "@/server-functions/user";
 
-type CheckoutItem = { itemType: "product" | "course"; itemId: string; returnPath?: string };
+type CheckoutItem = { itemType: "product" | "course"; itemId: string; returnPath?: string; phone?: string };
 
 const safeReturnPath = (value: unknown) =>
-  typeof value === "string" && value.startsWith("/") && !value.startsWith("//") && value.length < 300 ? value : "/";
+  typeof value === "string" && value.startsWith("/") && !value.startsWith("//") && value.length < 200 ? value : "/";
 
 const clean = (value: string, max: number) => value.replace(/[|<>"'&]/g, " ").replace(/\s+/g, " ").trim().slice(0, max);
+
+const tenDigits = (value: unknown) => String(value ?? "").replace(/\D/g, "").slice(-10);
+
+// PayU: txnid must be unique per attempt, alphanumeric, max 25 characters.
+const newTxnId = () => `P${Date.now().toString(36)}${randomUUID().replace(/-/g, "").slice(0, 8)}`.toUpperCase().slice(0, 25);
 
 export async function POST(request: Request) {
   const session = await getSessionUser();
@@ -102,6 +107,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "The minimum payment amount is 1.00" }, { status: 400 });
     }
 
+    // Throws a clear error if PAYU_KEY / PAYU_SALT / PAYU_ENV are missing or wrong.
     const { key, paymentUrl } = getPayUConfig();
 
     const buyer = await UserModel.findById(session._id).select("name email phone").lean();
@@ -110,10 +116,23 @@ export async function POST(request: Request) {
     if (!email) {
       return NextResponse.json({ error: "Add an email to your account to continue" }, { status: 400 });
     }
-    const phone = String(buyer?.phone || session.phone || "").replace(/\D/g, "").slice(-10);
 
-    // Reuse a pending PayU order for the same item, but always use a fresh txnid
-    // per attempt: PayU rejects a txnid that was already used.
+    // PayU needs a phone number. Use the saved one, else the one the customer just typed.
+    let phone = tenDigits(buyer?.phone || session.phone);
+    if (phone.length !== 10) {
+      const typed = tenDigits(input.phone);
+      if (typed.length !== 10) {
+        return NextResponse.json({ error: "Enter your 10-digit mobile number to pay with PayU", code: "PHONE_REQUIRED" }, { status: 400 });
+      }
+      phone = typed;
+      // Remember it for next time; failure here must not block the payment.
+      try {
+        await UserModel.updateOne({ _id: session._id, $or: [{ phone: { $exists: false } }, { phone: "" }, { phone: null }] }, { $set: { phone } });
+      } catch {
+        /* ignore */
+      }
+    }
+
     const existingOrder = await OrderModel.findOne({
       buyer: session._id,
       ...itemFilter,
@@ -134,12 +153,13 @@ export async function POST(request: Request) {
       paymentProvider: "payu",
     });
 
-    const txnid = `${order.orderId}-${randomUUID().slice(0, 6)}`.slice(0, 50);
+    const txnid = newTxnId();
     const amount = price.toFixed(2);
     const productinfo = clean(title, 100) || "Studic purchase";
     const udf1 = safeReturnPath(input.returnPath);
 
     order.providerOrderId = txnid;
+    order.providerTxnIds = [...(order.providerTxnIds || []), txnid];
     order.paymentProvider = "payu";
     await order.save();
 
@@ -147,6 +167,7 @@ export async function POST(request: Request) {
     const callback = `${base}/api/payu/callback`;
 
     const hash = buildPayUHash({ txnid, amount, productinfo, firstname, email, udf1 });
+    console.info("PayU initiate", { orderId: order.orderId, txnid });
 
     return NextResponse.json({
       action: paymentUrl,
@@ -157,7 +178,7 @@ export async function POST(request: Request) {
         productinfo,
         firstname,
         email,
-        ...(phone ? { phone } : {}),
+        phone,
         surl: callback,
         furl: callback,
         udf1,
@@ -165,7 +186,10 @@ export async function POST(request: Request) {
       },
     });
   } catch (error) {
-    console.error("PayU order creation failed", error);
-    return NextResponse.json({ error: "Could not create a payment order" }, { status: 500 });
+    console.error("PayU order creation failed", error instanceof Error ? error.message : error);
+    const message = error instanceof Error && /PAYU_/.test(error.message)
+      ? "PayU is not configured on the server. Please use the other payment option."
+      : "Could not create a payment order";
+    return NextResponse.json({ error: message }, { status: 500 });
   }
 }

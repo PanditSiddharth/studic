@@ -1,5 +1,7 @@
 "use client";
 
+import { askPhoneNumber } from "@/lib/payment-chooser";
+
 type PayUOrder = {
   action: string;
   fields: Record<string, string>;
@@ -10,16 +12,28 @@ type PayUOrder = {
  * customer pays there, and PayU sends them to /api/payu/callback which verifies
  * the payment and redirects back to `returnPath` with ?payment=success|failed|...
  * The returned promise never resolves because the page navigates away.
+ * If the customer has no saved mobile number, we ask for one first (PayU needs it).
  */
 export async function openPayUCheckout(itemType: "product" | "course", itemId: string): Promise<boolean> {
   const returnPath = `${window.location.pathname}${window.location.search.replace(/[?&]payment=[^&]*/g, "").replace(/[?&]message=[^&]*/g, "")}`;
 
-  const response = await fetch("/api/payu/create-order", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ itemType, itemId, returnPath }),
-  });
-  const order: PayUOrder & { error?: string } = await response.json();
+  const create = async (phone?: string) => {
+    const response = await fetch("/api/payu/create-order", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ itemType, itemId, returnPath, phone }),
+    });
+    const data: PayUOrder & { error?: string; code?: string } = await response.json().catch(() => ({} as never));
+    return { response, data };
+  };
+
+  let { response, data: order } = await create();
+
+  if (!response.ok && order.code === "PHONE_REQUIRED") {
+    const phone = await askPhoneNumber();
+    if (!phone) return false; // customer closed the popup
+    ({ response, data: order } = await create(phone));
+  }
   if (!response.ok) throw new Error(order.error || "Could not start checkout");
 
   const form = document.createElement("form");

@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import connectDB from "@/connectDB";
 import { OrderModel } from "@/modals/order.model";
 import { findPayUOrder, markOrderPaid } from "@/lib/payment-fulfillment";
-import { verifyPayUResponseHash } from "@/lib/payu";
+import { confirmPayUPayment } from "@/lib/payu";
 
 export const dynamic = "force-dynamic";
 
@@ -30,35 +30,45 @@ export async function POST(request: Request) {
   }
 
   const returnPath = safeReturnPath(data.udf1);
+  const txnid = data.txnid || "";
 
   try {
-    if (!verifyPayUResponseHash(data)) {
-      return redirectTo(request, returnPath, "error", "Payment signature is invalid");
+    await connectDB();
+    const order = await findPayUOrder(txnid);
+    if (!order) {
+      console.warn("PayU callback: order not found", { txnid });
+      return redirectTo(request, returnPath, "error", "Payment order not found");
     }
 
-    await connectDB();
-    const order = await findPayUOrder(data.txnid);
-    if (!order) return redirectTo(request, returnPath, "error", "Payment order not found");
+    // Trusts a valid hash, otherwise asks PayU's verify_payment API.
+    const result = await confirmPayUPayment(data);
+    if (!result) {
+      console.warn("PayU callback: could not confirm payment", { txnid, orderId: order.orderId });
+      return redirectTo(request, returnPath, "error", "Could not verify this payment");
+    }
+    console.info("PayU callback", { orderId: order.orderId, txnid, status: result.status, via: result.via });
 
-    if (data.status !== "success") {
+    if (result.status !== "success") {
       if (order.status === "paid") return redirectTo(request, returnPath, "success");
+      if (result.status === "pending") return redirectTo(request, returnPath, "error", "Payment is still pending. Please check again in a few minutes.");
       await OrderModel.updateOne(
         { _id: order._id, status: "pending" },
-        { $set: { failureReason: String(data.error_Message || data.field9 || data.status || "Payment failed").slice(0, 1000) } }
+        { $set: { failureReason: String(data.error_Message || data.field9 || result.status || "Payment failed").slice(0, 1000) } }
       );
-      return redirectTo(request, returnPath, data.status === "userCancelled" ? "cancelled" : "failed");
+      return redirectTo(request, returnPath, result.status === "usercancelled" ? "cancelled" : "failed");
     }
 
-    // Amount in the signed response must match what we charged.
-    if (Number(data.amount) !== Number(order.amount)) {
+    // The amount PayU reports must match what we charged.
+    if (!result.amount || Number(result.amount) !== Number(order.amount)) {
+      console.error("PayU callback amount mismatch", { orderId: order.orderId, txnid });
       return redirectTo(request, returnPath, "error", "Payment amount mismatch");
     }
 
-    const paid = await markOrderPaid(order, "payu", data.mihpayid || data.txnid);
+    const paid = await markOrderPaid(order, "payu", result.paymentId || txnid);
     if (!paid) return redirectTo(request, returnPath, "error", "Order status changed; contact support if money was deducted");
     return redirectTo(request, returnPath, "success");
   } catch (error) {
-    console.error("PayU callback failed", error);
+    console.error("PayU callback failed", error instanceof Error ? error.message : error);
     return redirectTo(request, returnPath, "error", "Could not verify this payment");
   }
 }

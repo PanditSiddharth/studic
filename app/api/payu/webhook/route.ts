@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import connectDB from "@/connectDB";
 import { findPayUOrder, markOrderPaid } from "@/lib/payment-fulfillment";
-import { verifyPayUResponseHash } from "@/lib/payu";
+import { confirmPayUPayment } from "@/lib/payu";
 
 export const dynamic = "force-dynamic";
 
@@ -31,27 +31,27 @@ export async function POST(request: Request) {
   }
 
   try {
-    if (!verifyPayUResponseHash(data)) {
-      return NextResponse.json({ error: "Invalid hash" }, { status: 400 });
-    }
-
-    // Failures need no action: the order stays pending so the customer can retry.
-    if (data.status !== "success") return NextResponse.json({ received: true });
-
     await connectDB();
     const order = await findPayUOrder(data.txnid);
     if (!order) return NextResponse.json({ received: true });
 
-    if (Number(data.amount) !== Number(order.amount)) {
-      console.error("PayU webhook amount mismatch", { orderId: order.orderId, got: data.amount, expected: order.amount });
+    const result = await confirmPayUPayment(data);
+    // Could not confirm (bad hash and PayU cannot vouch for it): reject.
+    if (!result) return NextResponse.json({ error: "Could not verify payment" }, { status: 400 });
+
+    // Failures need no action: the order stays pending so the customer can retry.
+    if (result.status !== "success") return NextResponse.json({ received: true });
+
+    if (!result.amount || Number(result.amount) !== Number(order.amount)) {
+      console.error("PayU webhook amount mismatch", { orderId: order.orderId, txnid: data.txnid });
       return NextResponse.json({ received: true });
     }
 
-    const paid = await markOrderPaid(order, "payu", data.mihpayid || data.txnid);
-    if (!paid) console.error("PayU webhook: order could not be marked paid", order.orderId);
+    const paid = await markOrderPaid(order, "payu", result.paymentId || data.txnid);
+    if (!paid) console.error("PayU webhook: order could not be marked paid", { orderId: order.orderId });
     return NextResponse.json({ received: true });
   } catch (error) {
-    console.error("PayU webhook failed", error);
+    console.error("PayU webhook failed", error instanceof Error ? error.message : error);
     return NextResponse.json({ error: "Processing failed" }, { status: 500 });
   }
 }
