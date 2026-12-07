@@ -124,21 +124,13 @@ export default function RootLayout({
             crossOrigin="anonymous"
           />
         )}
-        {process.env.NODE_ENV === "production" && (
-        <script
-        async
-        src="https://quge5.com/88/tag.min.js"
-        data-zone="321923"
-        data-cfasync="false"
-        />
-        )}
         <meta name="monetag" content="c892bb506a1d3c9daca81af0edd0b552" />
         
       </head>
       <body
         className={`${geistSans.variable} ${geistMono.variable} ${tdb.variable} antialiased relative w-full h-full `}
       >
-
+<script>(function(s){s.dataset.zone='12446274',s.src='https://nap5k.com/tag.min.js'})([document.documentElement, document.body].filter(Boolean).pop().appendChild(document.createElement('script')))</script>
         <SessionProvider >
           <NotificationProvider>
             <ThemeProvider {...themeOptions} attribute={"class"}>
