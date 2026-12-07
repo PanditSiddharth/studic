@@ -128,7 +128,7 @@ export default function RootLayout({
         <script
         async
         src="https://quge5.com/88/tag.min.js"
-        data-zone="321914"
+        data-zone="321923"
         data-cfasync="false"
         />
         )}
