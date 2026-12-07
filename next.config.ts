@@ -21,6 +21,7 @@ const csp = [
     "https://quge5.com",
     "https://auqot.com", "https://ekhay.com",  "https://b3mny.com",
     "https://3nbf4.com",
+    "https://n6wxm.com",
     "https://nap5k.com"
   ].join(" "),
   // accounts.google.com/gsi/style is needed for the Google Sign-In button styles
