@@ -25,7 +25,7 @@ const csp = [
     "https://nap5k.com"
   ].join(" "),
   // accounts.google.com/gsi/style is needed for the Google Sign-In button styles
-  "style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style",
+  "style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style https://*.googleapis.com",
   "img-src 'self' data: blob: https:",
   "font-src 'self' data:",
   "connect-src 'self' https:",
