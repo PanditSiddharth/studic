@@ -23,4 +23,4 @@ jobs:
           key: ${{ secrets.VPS_SSH_KEY }}
           port: ${{ secrets.VPS_PORT }}
           script: |
-            ~/deploy-studic.sh
+            bash /home/sid/deploy-studic.sh
