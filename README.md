@@ -2,6 +2,7 @@
 
 > A full-stack learning platform for structured courses, protected articles, and downloadable digital products.
 
+
 ![Next.js](https://img.shields.io/badge/Next.js-16.4-black?logo=next.js)
 ![React](https://img.shields.io/badge/React-19.3-61dafb?logo=react)
 ![TypeScript](https://img.shields.io/badge/TypeScript-5.0-3178c6?logo=typescript)
