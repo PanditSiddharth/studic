@@ -10,13 +10,31 @@ export const config = {
   matcher: ["/admin/:path*", "/product", "/course", "/blog", "/auth", "/api/:path*"],
 };
 
+// Read-only Auth.js endpoints that useSession() calls on every focus/navigation.
+// Rate limiting them makes the session look "logged out" for real users.
+const AUTH_READ_ONLY = new Set(["/api/auth/session", "/api/auth/csrf", "/api/auth/providers"]);
+
+// Behind Cloudflare + nginx the real visitor IP is in CF-Connecting-IP.
+// Falling back to the proxy IP / "unknown" would put every user in one shared bucket.
+function getClientKey(req: Request) {
+  return (
+    req.headers.get("cf-connecting-ip") ||
+    req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
+    req.headers.get("x-real-ip") ||
+    "unknown"
+  );
+}
+
 export const proxy = auth(async (req) => {
   const { pathname } = req.nextUrl;
-  if (pathname.startsWith("/api/") || pathname.startsWith("/admin") || pathname === "/auth") {
-    const forwardedFor = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim();
-    const clientKey = forwardedFor || req.headers.get("x-real-ip") || "unknown";
+  const needsLimit =
+    (pathname.startsWith("/api/") || pathname.startsWith("/admin") || pathname === "/auth") &&
+    !AUTH_READ_ONLY.has(pathname);
+  if (needsLimit) {
+    const clientKey = getClientKey(req);
     const limiter = rateLimit(`sensitive:${clientKey}`, 120, 60 * 1000);
     if (!limiter.allowed) {
+      console.warn(`[rate-limit] 429 ${pathname} key=${clientKey}`);
       return new NextResponse("Too many requests", {
         status: 429,
         headers: { "Retry-After": String(limiter.retryAfter) },
