@@ -47,7 +47,9 @@ export const proxy = auth(async (req) => {
     raw: false,
     cookieName: "user",
   });
-  const isLogged = Boolean(user);
+  // A token without the Studic user id is a "hollow" session (user lookup failed
+  // at sign-in); treat it as logged out so /auth stays reachable.
+  const isLogged = Boolean(user && (user as { _id?: unknown })._id);
   const authRoute = "/auth";
 
   if (pathname === "/product") {

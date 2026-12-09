@@ -12,6 +12,19 @@ declare module 'next-auth' {
   }
 }
 
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+// A transient DB hiccup must not produce a "hollow" session cookie (valid JWT
+// but without the Studic user), so retry the lookup a few times.
+async function findUserWithRetry(email: string, attempts = 3) {
+  for (let i = 0; i < attempts; i++) {
+    const found = await checkExistingUser(email);
+    if (typeof found === "object" && found) return found;
+    if (i < attempts - 1) await sleep(300 * (i + 1));
+  }
+  return false as const;
+}
+
 export const { handlers, signIn, signOut, auth } = NextAuth({
   pages: {
     signIn: "/auth",
@@ -53,9 +66,13 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
 
     async jwt({ token, trigger, session, user }) {
       if (trigger === "signIn") {
-        const existingUser = await checkExistingUser(user.email!);
-        if (typeof existingUser === "object")
-          return { ...token, ...existingUser }
+        const existingUser = await findUserWithRetry(user.email!);
+        if (!existingUser) {
+          // Fail the sign-in instead of issuing a session cookie with no user in it.
+          console.error("[auth] jwt: could not load user after sign-in", user.email);
+          throw new Error("UserLookupFailed");
+        }
+        return { ...token, ...existingUser }
       }
       if (trigger === 'update' && session?.user)
         return { ...token, ...userFilter(session.user) };
