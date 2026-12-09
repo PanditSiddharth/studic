@@ -27,6 +27,9 @@ type HomePageProps = {
   initialProducts: IProduct[];
 };
 
+// The hero fades in with CSS so the largest text does not wait for JavaScript.
+const HERO_RISE = "motion-safe:animate-hero-rise"
+
 export default function HomePage({ initialCourses, initialBlogs, initialProducts }: HomePageProps) {
   const router = useRouter()
   const reduceMotion = useReducedMotion()
@@ -56,18 +59,18 @@ export default function HomePage({ initialCourses, initialBlogs, initialProducts
       <main className="flex-1">
         <section className="relative overflow-hidden border-b">
           <div className="relative mx-auto grid max-w-7xl gap-12 px-4 py-20 sm:px-6 md:py-28 lg:grid-cols-[1.1fr_0.9fr] lg:items-center lg:px-8">
-            <motion.div className="max-w-2xl" initial="hidden" animate="show" variants={reveal}>
-              <motion.span variants={reveal} className="inline-flex items-center gap-2 rounded-full border bg-muted/50 px-3 py-1.5 text-xs font-medium text-muted-foreground">
+            <div className={cn("max-w-2xl", HERO_RISE)}>
+              <span className={cn("inline-flex items-center gap-2 rounded-full border bg-muted/50 px-3 py-1.5 text-xs font-medium text-muted-foreground", HERO_RISE)}>
                 <Sparkles size={14} className="text-primary" /> Practical learning for your next step
-              </motion.span>
-              <motion.h1 variants={reveal} className="mt-6 text-4xl font-bold leading-[1.08] tracking-tight sm:text-6xl">
+              </span>
+              <h1 className={cn("mt-6 text-4xl font-bold leading-[1.08] tracking-tight sm:text-6xl", HERO_RISE)}>
                 Learn skills. Build projects. <span className="text-primary">Move forward.  </span>
-              </motion.h1>
-              <motion.p variants={reveal} className="mt-6 max-w-xl text-base leading-7 text-muted-foreground sm:text-lg">
+              </h1>
+              <p className={cn("mt-6 max-w-xl text-base leading-7 text-muted-foreground sm:text-lg", HERO_RISE)}>
                 Discover practical courses, clear articles and useful digital resources created for students, developers and curious builders.
-              </motion.p>
+              </p>
 
-              <motion.form variants={reveal} onSubmit={submitSearch} className="mt-8 flex max-w-xl gap-2">
+              <form onSubmit={submitSearch} className={cn("mt-8 flex max-w-xl gap-2", HERO_RISE)}>
                   <div className="relative flex-1">
                     <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-5 w-5 text-muted-foreground" />
                     <Input
@@ -80,18 +83,13 @@ export default function HomePage({ initialCourses, initialBlogs, initialProducts
                     />
                   </div>
                   <Button type="submit" className="h-12 gap-2 px-5"><Search size={17} /> <span className="hidden sm:inline">Search</span></Button>
-              </motion.form>
-              <motion.div variants={reveal} className="mt-5 flex flex-wrap gap-3">
+              </form>
+              <div className={cn("mt-5 flex flex-wrap gap-3", HERO_RISE)}>
                 <Button asChild size="lg"><Link href="/courses">Explore courses <ArrowRight size={16} /></Link></Button>
                 <Button asChild size="lg" variant="outline"><Link href="/products">Browse resources</Link></Button>
-              </motion.div>
-            </motion.div>
-            <motion.div
-              className="relative hidden min-h-[310px] lg:block"
-              initial={{ opacity: 0, scale: 0.9, rotate: 3 }}
-              animate={{ opacity: 1, scale: 1, rotate: 0 }}
-              transition={{ duration: 0.8, delay: 0.2, ease: "easeOut" }}
-            >
+              </div>
+            </div>
+            <div className="relative hidden min-h-[310px] motion-safe:animate-hero-card lg:block">
               <motion.div animate={reduceMotion ? undefined : { y: [0, -12, 0], rotate: [6, 8, 6] }} transition={{ duration: 6, repeat: Infinity, ease: "easeInOut" }} className="absolute right-8 top-4 h-64 w-64 rounded-[2rem] border bg-card/80 shadow-2xl shadow-primary/10 rotate-6" />
               <motion.div whileHover={reduceMotion ? undefined : { y: -8, rotate: -1 }} className="absolute right-20 top-10 h-64 w-64 rounded-[2rem] border bg-card p-6 shadow-2xl shadow-primary/10">
                 <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-primary/10 text-primary"><BookOpen size={24} /></div>
@@ -101,7 +99,7 @@ export default function HomePage({ initialCourses, initialBlogs, initialProducts
                   {["Structured courses", "Helpful articles", "Downloadable resources"].map((item) => <p key={item} className="flex items-center gap-2"><CheckCircle2 size={15} className="text-emerald-500" />{item}</p>)}
                 </div>
               </motion.div>
-            </motion.div>
+            </div>
           </div>
         </section>
 
@@ -122,7 +120,7 @@ export default function HomePage({ initialCourses, initialBlogs, initialProducts
                 whileHover={reduceMotion ? undefined : { y: -7 }}
                 transition={{ type: "spring", stiffness: 280, damping: 20 }}
               >
-                <CourseCard title={course.title} description={course.description} slug={`/course/${course.slug}`} image={course.thumbnail} price={course.price} className="h-full group hover:border-primary/20 transition-all duration-300" />
+                <CourseCard title={course.title} description={course.description} slug={`/course/${course.slug}`} image={course.thumbnail} price={course.price} className="h-full group hover:border-primary/20 transition-all duration-300" quickEdit={{ kind: "courses", id: course._id ? String(course._id) : undefined, title: course.title, price: course.price, status: course.status, slug: course.slug }} />
               </motion.div>
             ))}
           </motion.div>
@@ -142,7 +140,7 @@ export default function HomePage({ initialCourses, initialBlogs, initialProducts
           <motion.div initial="hidden" whileInView="show" viewport={{ once: true, margin: "-60px" }} variants={stagger} className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
             {initialBlogs.map((blog) => (
               <motion.div key={blog.slug} variants={reveal} whileHover={reduceMotion ? undefined : { y: -7 }} transition={{ type: "spring", stiffness: 280, damping: 20 }}>
-                <BlogCard title={blog.title} description={blog.description} slug={blog.category?.length ? `/t/${toUrlSlug(blog.category[0])}/${blog.slug}` : `/t/${blog.slug}`} image={blog.thumbnail} date={blog.publishedAt + ""} className="h-full hover:border-primary/20 transition-all duration-300" />
+                <BlogCard title={blog.title} description={blog.description} slug={blog.category?.length ? `/t/${toUrlSlug(blog.category[0])}/${blog.slug}` : `/t/${blog.slug}`} image={blog.thumbnail} date={blog.publishedAt + ""} className="h-full hover:border-primary/20 transition-all duration-300" quickEdit={{ kind: "blogs", id: blog._id ? String(blog._id) : undefined, title: blog.title, price: blog.price, status: blog.status, slug: blog.slug }} />
               </motion.div>
             ))}
           </motion.div>
@@ -441,7 +439,7 @@ function Section({
   children: React.ReactNode
 }) {
   return (
-    <section className={`mx-auto w-full max-w-7xl px-4 py-14 sm:px-6 md:py-20 lg:px-8 ${className}`}>
+    <section className={`mx-auto w-full max-w-7xl px-4 py-8 sm:px-6 md:py-10 lg:px-8 ${className}`}>
       <div>
         <div className="mb-8 flex flex-col items-start justify-between gap-4 sm:flex-row sm:items-end">
           <div>

@@ -20,6 +20,7 @@ import { openRazorpayCheckout } from "@/lib/razorpay-checkout";
 import type { IProduct } from "@/modals/product.model";
 import { cn } from "@/modals/utils";
 import FollowButton from "@/components/notifications/follow-button";
+import AdminQuickEdit from "@/components/admin/quick-edit";
 import "@/components/themes/codetheme.css";
 
 type Access = { signedIn: boolean; owned: boolean; enrolled: boolean; orderStatus: string | null; orderId: string | null; progressPercent: number };
@@ -45,6 +46,13 @@ export default function ProductDetail({ slug, initialData }: { slug: string; ini
   // "light". Switching after mount avoids a hydration mismatch.
   const [mounted, setMounted] = useState(false);
   useEffect(() => setMounted(true), []);
+
+  // The server re-renders this page after an admin quick edit (router.refresh),
+  // which hands down fresh data. Keep the local copy in step with it.
+  useEffect(() => {
+    setData(initialData);
+    setError(null);
+  }, [initialData]);
 
   const colorMode = mounted && ["dark", "blue"].includes((theme === "system" ? systemTheme : theme) as string) ? "dark" : "light";
 
@@ -143,12 +151,21 @@ export default function ProductDetail({ slug, initialData }: { slug: string; ini
 
       <div className="mt-4 grid gap-8 lg:grid-cols-[minmax(0,1.6fr)_360px] lg:items-start">
         <div className="min-w-0 space-y-6">
-          <div className="overflow-hidden rounded-2xl border bg-muted">
+          <div className="relative overflow-hidden rounded-2xl border bg-muted">
             {product.thumbnail ? (
               <Image src={product.thumbnail} alt={product.title || ""} width={1280} height={720} unoptimized className="aspect-[16/9] w-full object-cover" />
             ) : (
               <div className="flex aspect-[16/9] items-center justify-center text-muted-foreground"><FileBox size={36} /></div>
             )}
+            <AdminQuickEdit
+              kind="products"
+              id={product._id ? String(product._id) : undefined}
+              title={product.title}
+              price={product.price}
+              status={product.status}
+              slug={product.slug}
+              className="absolute right-3 top-3 z-10"
+            />
           </div>
 
           <div>

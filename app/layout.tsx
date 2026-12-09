@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
+import Script from "next/script";
 import "./globals.css";
 import SessionProvider from "@/components/SessionProvider";
 import { ThemeProvider } from "@/components/ThemeProvider";
@@ -25,6 +26,8 @@ const geistSans = Geist({
 const geistMono = Geist_Mono({
   variable: "--font-geist-mono",
   subsets: ["latin"],
+  // Only used for code blocks, so it should not be fetched ahead of the first paint.
+  preload: false,
 });
 
 export const metadata: Metadata = {
@@ -117,6 +120,10 @@ export default function RootLayout({
             },
           ],
         }} />
+        {/*
+          AdSense stays a plain async tag in <head> on purpose: Google's site
+          verification and auto-ads detection look for it in the page HTML.
+        */}
         {process.env.NODE_ENV === "production" && (
           <script
             async
@@ -131,17 +138,21 @@ export default function RootLayout({
         className={`${geistSans.variable} ${geistMono.variable} ${tdb.variable} antialiased relative w-full h-full `}
       >
 
-<script
-  async
-  src="https://nap5k.com/tag.min.js"
-  data-zone="12446274"
-/>
+        {/*
+          Monetag ad scripts load after the page has finished loading instead of
+          racing the first paint. Same zones, same ads; they just start a moment later.
+        */}
+        <Script
+          src="https://nap5k.com/tag.min.js"
+          data-zone="12446274"
+          strategy="lazyOnload"
+        />
 
-<script
-  async
-  src="https://n6wxm.com/vignette.min.js"
-  data-zone="12446299"
-/>
+        <Script
+          src="https://n6wxm.com/vignette.min.js"
+          data-zone="12446299"
+          strategy="lazyOnload"
+        />
         
         <SessionProvider >
           <NotificationProvider>

@@ -5,6 +5,7 @@ import Link from "next/link";
 import Image from "next/image";
 import { ArrowUpRight, CalendarDays, Clock3, FileText, Loader2, Search, Sparkles } from "lucide-react";
 import { toast } from "react-toastify";
+import AdminQuickEdit from "@/components/admin/quick-edit";
 import { Button } from "@/components/ui/button";
 import { formatDate } from "@/lib/date";
 import { Input } from "@/components/ui/input";
@@ -194,8 +195,17 @@ export default function BlogsBrowser({
                   data-study-buddy-kind="article"
                   data-study-buddy-title={blog.title}
                   data-study-buddy-href={href}
-                  className="group flex flex-col overflow-hidden rounded-2xl border bg-card transition-all duration-200 hover:-translate-y-0.5 hover:border-primary/30 hover:shadow-lg hover:shadow-primary/5"
+                  className="group relative flex flex-col overflow-hidden rounded-2xl border bg-card transition-all duration-200 hover:-translate-y-0.5 hover:border-primary/30 hover:shadow-lg hover:shadow-primary/5"
                 >
+                  <AdminQuickEdit
+                    kind="blogs"
+                    id={blog._id ? String(blog._id) : undefined}
+                    title={blog.title}
+                    price={blog.price}
+                    status={blog.status}
+                    slug={blog.slug}
+                    className="absolute left-2.5 top-2.5 z-10"
+                  />
                   <Link href={href} className="relative block aspect-[16/9] overflow-hidden bg-muted">
                     {blog.thumbnail ? (
                       <Image src={blog.thumbnail} alt={blog.title} fill sizes="(max-width: 768px) 100vw, 33vw" className="object-cover transition-transform duration-300 group-hover:scale-[1.03]" />

@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { cache } from "react";
 import { notFound, permanentRedirect } from "next/navigation";
+import AdminQuickEdit from "@/components/admin/quick-edit";
 import BlogArticle from "@/components/blog/blog-article";
 import JsonLd from "@/components/seo/json-ld";
 import { getBlog } from "@/server-functions/blog";
@@ -115,6 +116,16 @@ export default async function ArticlePage({ params }: Props) {
         }} />
       ) : null}
       <BlogArticle key={path} params={resolved} initialBlog={result} />
+      {/* Renders nothing unless an administrator is signed in. */}
+      <AdminQuickEdit
+        kind="blogs"
+        id={result._id ? String(result._id) : undefined}
+        title={result.title}
+        price={result.price}
+        status={result.status}
+        slug={result.slug}
+        className="fixed bottom-24 right-4 z-40 h-10 w-10"
+      />
     </>
   );
 }

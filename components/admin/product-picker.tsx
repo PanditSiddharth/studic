@@ -1,8 +1,10 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { Check, Package, Search, X } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { Check, Package, Pencil, Search, X } from "lucide-react";
 import type { ProductOption } from "@/server-functions/product";
+import ProductEditDialog from "@/components/admin/product-edit-dialog";
 import { cn } from "@/modals/utils";
 
 interface ProductPickerProps {
@@ -18,14 +20,23 @@ const statusLabel: Record<string, string> = {
   archived: "Archived",
 };
 
-/** Searchable multi-select used to attach products to an article. */
+/** Searchable multi-select used to attach products to an article or course. */
 export function ProductPicker({
   value = [],
   onChange,
-  options,
+  options: serverOptions,
   placeholder = "Search products…",
 }: ProductPickerProps) {
+  const router = useRouter();
   const [query, setQuery] = useState("");
+  const [editing, setEditing] = useState<ProductOption | null>(null);
+  // Shows an edit right away, until the refreshed server list arrives.
+  const [edited, setEdited] = useState<Record<string, ProductOption>>({});
+
+  const options = useMemo(
+    () => serverOptions.map((option) => edited[option._id] || option),
+    [serverOptions, edited]
+  );
 
   const selected = useMemo(() => new Set(value), [value]);
   const selectedOptions = useMemo(
@@ -56,6 +67,19 @@ export function ProductPicker({
     );
   }
 
+  const editButton = (option: ProductOption, className: string) =>
+    option.slug ? (
+      <button
+        type="button"
+        aria-label={`Edit ${option.title}`}
+        title="Edit product here"
+        onClick={() => setEditing(option)}
+        className={cn("shrink-0 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground", className)}
+      >
+        <Pencil size={12} />
+      </button>
+    ) : null;
+
   return (
     <div className="space-y-2">
       {selectedOptions.length > 0 ? (
@@ -66,6 +90,7 @@ export function ProductPicker({
               className="inline-flex max-w-full items-center gap-1 rounded-full border bg-secondary px-2.5 py-1 text-xs font-medium text-secondary-foreground"
             >
               <span className="truncate">{option.title}</span>
+              {editButton(option, "rounded-full p-0.5")}
               <button
                 type="button"
                 aria-label={`Remove ${option.title}`}
@@ -84,6 +109,8 @@ export function ProductPicker({
         <input
           value={query}
           onChange={(event) => setQuery(event.target.value)}
+          // Enter in a search box must not save the whole course.
+          onKeyDown={(event) => { if (event.key === "Enter") event.preventDefault(); }}
           placeholder={placeholder}
           className="h-9 w-full bg-transparent text-sm outline-none placeholder:text-muted-foreground"
         />
@@ -106,37 +133,39 @@ export function ProductPicker({
           filtered.map((option) => {
             const active = selected.has(option._id);
             return (
-              <button
-                key={option._id}
-                type="button"
-                aria-pressed={active}
-                onClick={() => toggle(option._id)}
-                className={cn(
-                  "flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm transition-colors",
-                  active ? "bg-primary/10 text-foreground" : "hover:bg-muted"
-                )}
-              >
-                <span
+              <div key={option._id} className="flex items-center gap-1">
+                <button
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => toggle(option._id)}
                   className={cn(
-                    "flex h-4 w-4 shrink-0 items-center justify-center rounded border",
-                    active ? "border-primary bg-primary text-primary-foreground" : "border-input"
+                    "flex min-w-0 flex-1 items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm transition-colors",
+                    active ? "bg-primary/10 text-foreground" : "hover:bg-muted"
                   )}
                 >
-                  {active ? <Check size={11} strokeWidth={3} /> : null}
-                </span>
-                <Package size={14} className="shrink-0 text-muted-foreground" />
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate font-medium">{option.title}</span>
-                  <span className="block truncate text-[11px] text-muted-foreground">
-                    /product/{option.slug}
+                  <span
+                    className={cn(
+                      "flex h-4 w-4 shrink-0 items-center justify-center rounded border",
+                      active ? "border-primary bg-primary text-primary-foreground" : "border-input"
+                    )}
+                  >
+                    {active ? <Check size={11} strokeWidth={3} /> : null}
                   </span>
-                </span>
-                {option.status && option.status !== "published" ? (
-                  <span className="shrink-0 rounded-full border px-1.5 py-0.5 text-[10px] text-muted-foreground">
-                    {statusLabel[option.status] || option.status}
+                  <Package size={14} className="shrink-0 text-muted-foreground" />
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate font-medium">{option.title}</span>
+                    <span className="block truncate text-[11px] text-muted-foreground">
+                      /product/{option.slug}
+                    </span>
                   </span>
-                ) : null}
-              </button>
+                  {option.status && option.status !== "published" ? (
+                    <span className="shrink-0 rounded-full border px-1.5 py-0.5 text-[10px] text-muted-foreground">
+                      {statusLabel[option.status] || option.status}
+                    </span>
+                  ) : null}
+                </button>
+                {editButton(option, "rounded-md p-2")}
+              </div>
             );
           })
         )}
@@ -145,6 +174,18 @@ export function ProductPicker({
       <p className="text-[11px] text-muted-foreground">
         {value.length} selected · only published products appear publicly
       </p>
+
+      {editing ? (
+        <ProductEditDialog
+          option={editing}
+          onClose={() => setEditing(null)}
+          onSaved={(option) => {
+            setEdited((current) => ({ ...current, [option._id]: option }));
+            setEditing(null);
+            router.refresh();
+          }}
+        />
+      ) : null}
     </div>
   );
 }

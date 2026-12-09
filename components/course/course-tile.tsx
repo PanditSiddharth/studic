@@ -7,6 +7,7 @@ import { Card } from "@/components/ui/card";
 import type { ICourse } from "@/modals/course.model";
 import { cn } from "@/modals/utils";
 import { formatPrice } from "@/components/product/product-card";
+import AdminQuickEdit from "@/components/admin/quick-edit";
 
 const levelLabel: Record<string, string> = {
   beginner: "Beginner",
@@ -27,8 +28,17 @@ export default function CourseTile({ course, className }: { course: Partial<ICou
       data-study-buddy-kind="course"
       data-study-buddy-title={course.title}
       data-study-buddy-href={course.slug ? `/course/${course.slug}` : undefined}
-      className={cn("group flex flex-col overflow-hidden transition-all duration-200 hover:-translate-y-0.5 hover:border-primary/30 hover:shadow-lg hover:shadow-primary/5", className)}
+      className={cn("group relative flex flex-col overflow-hidden transition-all duration-200 hover:-translate-y-0.5 hover:border-primary/30 hover:shadow-lg hover:shadow-primary/5", className)}
     >
+      <AdminQuickEdit
+        kind="courses"
+        id={course._id ? String(course._id) : undefined}
+        title={course.title}
+        price={course.price}
+        status={course.status}
+        slug={course.slug}
+        className="absolute right-3 top-3 z-10"
+      />
       <Link href={`/course/${course.slug}`} className="relative block aspect-video overflow-hidden bg-muted">
         {course.thumbnail ? (
           <Image

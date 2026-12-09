@@ -58,6 +58,14 @@ export default {
 				sm: "calc(var(--radius) - 4px)"
 			},
 			keyframes: {
+				'hero-rise': {
+					from: { opacity: '0', transform: 'translateY(22px)' },
+					to: { opacity: '1', transform: 'translateY(0)' },
+				},
+				'hero-card': {
+					from: { opacity: '0', transform: 'scale(0.9) rotate(3deg)' },
+					to: { opacity: '1', transform: 'scale(1) rotate(0deg)' },
+				},
 				inputs: {
 					'0%, 100%': { width: '0' },
 					'10%, 90%': { width: '58px' },
@@ -80,6 +88,8 @@ export default {
 				}
 			},
 			animation: {
+				'hero-rise': 'hero-rise 0.65s ease-out both',
+				'hero-card': 'hero-card 0.8s ease-out 0.2s both',
 				'accordion-down': 'accordion-down 0.2s ease-out',
 				'accordion-up': 'accordion-up 0.2s ease-out',
 				"inputs": 'inputs 8s steps(22) infinite',
@@ -98,4 +108,3 @@ export default {
 		  })
 	],
 } satisfies Config;
-

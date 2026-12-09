@@ -22,6 +22,7 @@ import type { ICourse } from "@/modals/course.model";
 import { formatPrice } from "@/components/product/product-card";
 import { cn } from "@/modals/utils";
 import FollowButton from "@/components/notifications/follow-button";
+import AdminQuickEdit from "@/components/admin/quick-edit";
 
 type Access = { signedIn: boolean; owned: boolean; enrolled: boolean; orderStatus: string | null; orderId: string | null; progressPercent: number };
 
@@ -68,6 +69,15 @@ function ResourceCard({ product, owned }: { product: any; owned: boolean }) {
         ) : (
           <div className="flex h-full items-center justify-center text-muted-foreground"><Package size={18} /></div>
         )}
+        <AdminQuickEdit
+          kind="products"
+          id={product._id ? String(product._id) : undefined}
+          title={product.title}
+          price={product.price}
+          status={product.status}
+          slug={product.slug}
+          className="absolute right-2 top-2 z-10"
+        />
       </div>
       <div className="flex flex-1 flex-col p-3">
         <Link href={`/product/${product.slug}`} className="line-clamp-2 min-h-10 text-sm font-semibold leading-5 hover:text-primary">
@@ -108,6 +118,9 @@ export default function CourseDetail({
   initialAccess: Access | null;
 }) {
   const { theme, systemTheme } = useTheme();
+  // The theme is only known in the browser, so the first render must match the server.
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => setMounted(true), []);
   const router = useRouter();
   const pathname = usePathname();
   const [course, setCourse] = useState<Partial<ICourse> | null>(initialCourse);
@@ -133,6 +146,13 @@ export default function CourseDetail({
     const result = await getCourse({ slug, blogs: true, products: true });
     await applyCourseResult(result);
   }, [slug, applyCourseResult]);
+
+  // The server re-renders this page after an admin quick edit (router.refresh),
+  // which hands down a fresh initialCourse. Keep the local copy in step with it.
+  useEffect(() => {
+    setCourse(initialCourse);
+    setError(null);
+  }, [initialCourse]);
 
   const enroll = async () => {
     if (!course?._id) return;
@@ -263,7 +283,7 @@ export default function CourseDetail({
   const needsPurchase = !isFree && !owned;
   const highlights = String(course.highlights || "").trim();
   const currentTheme = theme === "system" ? systemTheme : theme;
-  const colorMode = ["dark", "blue", "purple", "aqua"].includes(currentTheme || "") ? "dark" : "light";
+  const colorMode = mounted && ["dark", "blue", "purple", "aqua"].includes(currentTheme || "") ? "dark" : "light";
   const courseDescription = String(course.description || "").trim();
   const descriptionPreview = courseDescription.replace(/\s+/g, " ");
   const descriptionParagraphs = getDescriptionParagraphs(courseDescription);
@@ -292,6 +312,15 @@ export default function CourseDetail({
                 <BadgeCheck size={12} /> Enrolled
               </span>
             )}
+            <AdminQuickEdit
+              kind="courses"
+              id={course._id ? String(course._id) : undefined}
+              title={course.title}
+              price={course.price}
+              status={course.status}
+              slug={course.slug}
+              className="absolute left-3 top-3 z-10"
+            />
           </div>
 
           <div className="space-y-4 p-5">
@@ -500,7 +529,7 @@ export default function CourseDetail({
                     );
 
                     return (
-                      <li key={String(lesson?._id || index)}>
+                      <li key={String(lesson?._id || index)} className="relative">
                         {lessonLocked ? (
                           <button type="button" onClick={openPurchase} className={rowClassName}>
                             {rowContent}
@@ -510,6 +539,15 @@ export default function CourseDetail({
                             {rowContent}
                           </Link>
                         )}
+                        <AdminQuickEdit
+                          kind="blogs"
+                          id={lesson?._id ? String(lesson._id) : undefined}
+                          title={lesson?.title}
+                          price={lesson?.price}
+                          status={lesson?.status}
+                          slug={lesson?.slug}
+                          className="absolute right-3 top-3 z-10"
+                        />
                       </li>
                     );
                   })}

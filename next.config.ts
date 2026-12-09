@@ -44,24 +44,43 @@ const csp = [
   ].join(" "),
 ].join("; ");
 
+const THIRTY_DAYS = 60 * 60 * 24 * 30;
+
 const nextConfig: NextConfig = {
   poweredByHeader: false,
   async headers() {
-    return [{
-      source: "/(.*)",
-      headers: [
-        { key: "X-Content-Type-Options", value: "nosniff" },
-        { key: "X-Frame-Options", value: "DENY" },
-        // Google Identity Services popups post credentials back to this window,
-        // so the opener must stay available for them.
-        { key: "Cross-Origin-Opener-Policy", value: "same-origin-allow-popups" },
-        { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
-        { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=(), identity-credentials-get=(self)" },
-        { key: "Content-Security-Policy", value: csp },
-      ],
-    }];
+    return [
+      {
+        source: "/(.*)",
+        headers: [
+          { key: "X-Content-Type-Options", value: "nosniff" },
+          { key: "X-Frame-Options", value: "DENY" },
+          // Google Identity Services popups post credentials back to this window,
+          // so the opener must stay available for them.
+          { key: "Cross-Origin-Opener-Policy", value: "same-origin-allow-popups" },
+          { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+          { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=(), identity-credentials-get=(self)" },
+          { key: "Content-Security-Policy", value: csp },
+        ],
+      },
+      {
+        // Logos, icons and fonts from /public. Files in /public are served with
+        // no cache lifetime by default, which Lighthouse reports as "Use efficient
+        // cache lifetimes". A month with background revalidation keeps updates
+        // reasonably quick. JS (including /sw.js) and HTML are deliberately left out.
+        source: "/:all*(svg|jpg|jpeg|png|gif|webp|avif|ico|woff|woff2|ttf|otf)",
+        headers: [
+          { key: "Cache-Control", value: `public, max-age=${THIRTY_DAYS}, stale-while-revalidate=86400` },
+        ],
+      },
+    ];
   },
   images: {
+    // AVIF is noticeably smaller than WebP; browsers that cannot show it get WebP.
+    formats: ["image/avif", "image/webp"],
+    // Optimised copies of Cloudinary/Google images are reused for a month
+    // instead of being re-checked every few hours.
+    minimumCacheTTL: THIRTY_DAYS,
     remotePatterns: [
       { protocol: "https", hostname: "res.cloudinary.com" },
       { protocol: "https", hostname: "lh3.googleusercontent.com" },

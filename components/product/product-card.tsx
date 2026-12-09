@@ -7,6 +7,7 @@ import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import type { IProduct } from "@/modals/product.model";
 import { cn } from "@/modals/utils";
+import AdminQuickEdit from "@/components/admin/quick-edit";
 
 export interface ProductOptions {
   product: Partial<IProduct>;
@@ -33,8 +34,17 @@ const ProductCard = ({ product, className }: ProductOptions) => {
       data-study-buddy-kind="product"
       data-study-buddy-title={product.title}
       data-study-buddy-href={product.slug ? `/product/${product.slug}` : undefined}
-      className={cn("group flex flex-col overflow-hidden transition-all duration-200 hover:-translate-y-0.5 hover:border-primary/30 hover:shadow-lg hover:shadow-primary/5", className)}
+      className={cn("group relative flex flex-col overflow-hidden transition-all duration-200 hover:-translate-y-0.5 hover:border-primary/30 hover:shadow-lg hover:shadow-primary/5", className)}
     >
+      <AdminQuickEdit
+        kind="products"
+        id={product._id ? String(product._id) : undefined}
+        title={product.title}
+        price={product.price}
+        status={product.status}
+        slug={product.slug}
+        className="absolute right-3 top-3 z-10"
+      />
       <Link href={`/product/${product.slug}`} className="relative block aspect-[16/10] overflow-hidden bg-muted">
         {product.thumbnail ? (
           <Image

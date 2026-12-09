@@ -104,13 +104,16 @@ export default function GoogleOneTap({ clientId }: { clientId?: string }) {
     });
   }, [clientId, status, pathname, scriptReady, handleCredential]);
 
-  if (!clientId) return null;
+  // Only visitors who can actually see the prompt need Google's script. Signed-in
+  // users and the excluded pages (admin, profile, payment...) skip the download.
+  if (!clientId || status !== "unauthenticated" || isExcluded(pathname)) return null;
 
   return (
     <Script
       id="google-identity-services"
       src="https://accounts.google.com/gsi/client"
-      strategy="afterInteractive"
+      // Loads once the page is idle so it never competes with the first paint.
+      strategy="lazyOnload"
       onReady={() => setScriptReady(true)}
     />
   );

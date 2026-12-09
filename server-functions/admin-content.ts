@@ -7,7 +7,9 @@ import { BlogModel } from "@/modals/blog.model";
 import { ProductModel } from "@/modals/product.model";
 import { OrderModel } from "@/modals/order.model";
 import { EnrollmentModel } from "@/modals/enrollment.model";
+import { UserModel } from "@/modals/user.model";
 import mongoose from "mongoose";
+import { revalidatePath } from "next/cache";
 import { deleteCloudinaryAssets } from "@/lib/cloudinary";
 
 type ContentKind = "courses" | "blogs" | "products";
@@ -15,6 +17,21 @@ type ContentKind = "courses" | "blogs" | "products";
 async function requireAdmin() {
   const user = await getSessionUser();
   return user?.role === "admin" ? user : null;
+}
+
+/**
+ * Stricter variant used by the quick-edit action: the role in the session token
+ * is double-checked against the database, so a demoted or suspended admin cannot
+ * keep editing until their token expires.
+ */
+async function requireFreshAdmin() {
+  const user = await getSessionUser();
+  if (user?.role !== "admin" || !user._id || !mongoose.isValidObjectId(user._id)) return null;
+  await connectDB();
+  const record = await UserModel.findById(user._id).select("role status").lean<{ role?: string; status?: string }>();
+  if (!record || record.role !== "admin") return null;
+  if (record.status && record.status !== "active") return null;
+  return user;
 }
 
 function escapeRegex(value: string) {
@@ -123,4 +140,106 @@ export async function getAdminProductBySlug(slug: string) {
   const product = await ProductModel.findOne({ slug }).lean();
   if (!product) return { error: "Product not found" as const };
   return JSON.parse(JSON.stringify(product));
+}
+
+/** Status values the quick editor may set. "free"/"paid" are legacy article statuses and are not offered. */
+const QUICK_EDIT_STATUSES: Record<ContentKind, string[]> = {
+  courses: ["draft", "private", "published", "unlisted", "archived"],
+  blogs: ["draft", "private", "public", "unlisted"],
+  products: ["draft", "published", "archived"],
+};
+
+export interface QuickEditPatch {
+  title?: string;
+  price?: number;
+  status?: string;
+}
+
+/**
+ * Small in-place edits (title, price, visibility) used by the admin lists and by
+ * the edit buttons admins see on public pages. Only these three fields can ever
+ * be written here; everything else goes through the full editors.
+ *
+ * Price also drives access: a price above zero marks a course or article as paid,
+ * zero marks it free, matching what the full editors do.
+ */
+export async function quickUpdateContent(kind: ContentKind, id: string, patch: QuickEditPatch) {
+  if (!(await requireFreshAdmin())) return { error: "Unauthorized" as const };
+  if (kind !== "courses" && kind !== "blogs" && kind !== "products") return { error: "Invalid content type." };
+  if (!mongoose.isValidObjectId(id)) return { error: "Invalid record id." };
+  if (!patch || typeof patch !== "object") return { error: "Nothing to update." };
+
+  const set: Record<string, any> = {};
+
+  if (patch.title !== undefined) {
+    if (typeof patch.title !== "string") return { error: "Invalid title." };
+    const title = patch.title.trim();
+    if (!title) return { error: "Title cannot be empty." };
+    if (title.length > 160) return { error: "Keep the title under 160 characters." };
+    set.title = title;
+  }
+
+  let priceChanged = false;
+  if (patch.price !== undefined) {
+    if (typeof patch.price !== "number" || !Number.isFinite(patch.price) || patch.price < 0 || patch.price > 10_000_000) {
+      return { error: "Enter a valid price (0 for free)." };
+    }
+    const price = Math.round(patch.price * 100) / 100;
+    set.price = price;
+    priceChanged = true;
+    if (kind !== "products") set.accessType = price > 0 ? "paid" : "free";
+  }
+
+  if (patch.status !== undefined) {
+    if (typeof patch.status !== "string" || !QUICK_EDIT_STATUSES[kind].includes(patch.status)) {
+      return { error: "Invalid status." };
+    }
+    set.status = patch.status;
+  }
+
+  if (!Object.keys(set).length) return { error: "Nothing to update." };
+
+  await connectDB();
+
+  const existing = (kind === "courses"
+    ? await CourseModel.findById(id).select("status publishedAt").lean()
+    : kind === "blogs"
+      ? await BlogModel.findById(id).select("status publishedAt").lean()
+      : await ProductModel.findById(id).select("status publishedAt").lean()) as unknown as { status?: string; publishedAt?: Date } | null;
+  if (!existing) return { error: "Record not found." };
+
+  // Articles created before the separate access field used status for price
+  // ("free"/"paid"). Move them onto the visibility + access fields on any edit.
+  if (kind === "blogs" && ["free", "paid"].includes(String(existing.status)) && set.status === undefined && priceChanged) {
+    set.status = "public";
+  }
+  // First time something goes live, stamp the publish date like the full editors do.
+  if ((set.status === "published" || set.status === "public") && !existing.publishedAt) {
+    set.publishedAt = new Date();
+  }
+
+  const options = { new: true, runValidators: true } as const;
+  const select = "_id slug title price status accessType";
+  const updated = kind === "courses"
+    ? await CourseModel.findByIdAndUpdate(id, { $set: set }, options).select(select).lean()
+    : kind === "blogs"
+      ? await BlogModel.findByIdAndUpdate(id, { $set: set }, options).select(select).lean()
+      : await ProductModel.findByIdAndUpdate(id, { $set: set }, options).select(select).lean();
+  if (!updated) return { error: "Record not found." };
+
+  // Public pages are cached; refresh the ones that show this record.
+  const slug = String((updated as { slug?: string }).slug || "");
+  revalidatePath("/");
+  if (kind === "courses") {
+    revalidatePath("/courses");
+    if (slug) revalidatePath(`/course/${slug}`);
+  } else if (kind === "products") {
+    revalidatePath("/products");
+    if (slug) revalidatePath(`/product/${slug}`);
+  } else {
+    revalidatePath("/blogs");
+    revalidatePath("/t/[...slug]", "page");
+  }
+
+  return { success: true as const, item: JSON.parse(JSON.stringify(updated)) };
 }

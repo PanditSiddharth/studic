@@ -5,6 +5,7 @@ import { Card } from './ui/card';
 import { Button } from './ui/button';
 import { cn } from '@/modals/utils';
 import { formatDate } from '@/lib/date';
+import AdminQuickEdit, { type QuickEditTarget } from '@/components/admin/quick-edit';
 
 interface IBlogCard {
     title: string;
@@ -17,7 +18,13 @@ interface IBlogCard {
     imageClass?: string;
     className?: string;
     className2?: string;
+    /** When set, signed-in administrators get a quick-edit button on the card. */
+    quickEdit?: QuickEditTarget;
 }
+
+// Cards sit in a 1 / 2 / 3 / 4 column grid, so tell the browser how wide the
+// image really is instead of letting it download a full-width version.
+const CARD_IMAGE_SIZES = '(min-width: 1280px) 300px, (min-width: 1024px) 33vw, (min-width: 768px) 50vw, 100vw';
 
 export const BlogCard: React.FC<IBlogCard> = ({
     title,
@@ -29,6 +36,7 @@ export const BlogCard: React.FC<IBlogCard> = ({
     className,
     className2,
     imageClass,
+    quickEdit,
 }) => {
     return (
         <Card
@@ -36,13 +44,15 @@ export const BlogCard: React.FC<IBlogCard> = ({
             data-study-buddy-kind="article"
             data-study-buddy-title={title}
             data-study-buddy-href={slug}
-            className={cn('overflow-hidden', className)}
+            className={cn('relative overflow-hidden', className)}
         >
+            {quickEdit ? <AdminQuickEdit {...quickEdit} className="absolute right-3 top-3 z-10" /> : null}
             <div className="relative w-full h-0 pb-[56.25%]">
                 <Image
                     src={image}
                     alt={title}
                     fill
+                    sizes={CARD_IMAGE_SIZES}
                     className={cn('object-cover', imageClass)}
                 />
             </div>
@@ -80,6 +90,7 @@ export const CourseCard: React.FC<IBlogCard> = ({
     slug,
     price,
     description,
+    quickEdit,
 }) => {
     return (
         <Card
@@ -87,10 +98,11 @@ export const CourseCard: React.FC<IBlogCard> = ({
             data-study-buddy-kind="course"
             data-study-buddy-title={title}
             data-study-buddy-href={slug}
-            className="overflow-hidden  rounded-lg"
+            className="relative overflow-hidden  rounded-lg"
         >
+            {quickEdit ? <AdminQuickEdit {...quickEdit} className="absolute right-3 top-3 z-10" /> : null}
             <div className="relative w-full h-0 pb-[56.25%]">
-                <Image src={image} alt={title} fill className="object-cover" />
+                <Image src={image} alt={title} fill sizes={CARD_IMAGE_SIZES} className="object-cover" />
             </div>
             <div className="p-6">
                 <h2 className="text-lg font-bold line-clamp-2">{title}</h2>
