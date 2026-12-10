@@ -98,7 +98,7 @@ export default function RootLayout({
               logo: absoluteUrl("/studic-neon-orbit-logo.png"),
               sameAs: [
                 "https://youtube.com/ignoustudycenter",
-                "https://telegram.me/ignoustudychannel",
+                "https://telegram.me/ignou_study_channel",
                 "https://github.com/PanditSiddharth",
                 "https://linkedin.com/in/sidsharma0",
               ],
