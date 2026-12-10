@@ -2,7 +2,7 @@
 import "@uiw/react-md-editor/markdown-editor.css";
 import "@uiw/react-markdown-preview/markdown.css";
 import dynamic from "next/dynamic";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import { commands, ContextStore, ICommand } from "@uiw/react-md-editor";
 import { ImageUpload } from "@/components/product/image-upload";
@@ -11,6 +11,14 @@ import { cn } from "@/modals/utils";
 import { useTheme } from "next-themes";
 
 const MDEditor = dynamic(() => import("@uiw/react-md-editor"), { ssr: false });
+
+const NARROW_QUERY = "(max-width: 767px)";
+
+function subscribeNarrow(onChange: () => void) {
+  const media = window.matchMedia(NARROW_QUERY);
+  media.addEventListener("change", onChange);
+  return () => media.removeEventListener("change", onChange);
+}
 
 interface EditorOptions {
   className?: string;
@@ -24,6 +32,8 @@ function MyEditor({ className, onChange, value, height = 480, placeholder }: Edi
   const { theme, systemTheme } = useTheme()
   const [isUploadOpen, setIsUploadOpen] = useState(false)
   const resolveRef = useRef<((src: string) => void) | null>(null)
+  // Side-by-side preview is unreadable on phones, so show only the editor there.
+  const isNarrow = useSyncExternalStore(subscribeNarrow, () => window.matchMedia(NARROW_QUERY).matches, () => false)
 
   const openUploadModal = useCallback(() => {
     return new Promise<string>((resolve) => {
@@ -74,7 +84,7 @@ function MyEditor({ className, onChange, value, height = 480, placeholder }: Edi
         height={height}
         value={value ?? ""}
         onChange={onChange}
-        preview="live"
+        preview={isNarrow ? "edit" : "live"}
         textareaProps={{ placeholder: placeholder ?? "Write in Markdown… Use the toolbar to format your content." }}
         commands={[
           ...(commands.getCommands().slice(0, -1)),

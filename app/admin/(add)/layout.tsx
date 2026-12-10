@@ -18,14 +18,14 @@ export default function AddRootLayout({ children }: { children: ReactNode }) {
   const active = tabs.find((tab) => pathname.startsWith(tab.route))?.value ?? "product";
 
   return (
-    <div className="w-full">
-      <div className="sticky top-16 z-20 border-b bg-background/90 backdrop-blur-md">
-        <div className="mx-auto w-full max-w-6xl px-5 py-2.5 sm:px-8">
+    <div className="w-full min-w-0">
+      <div className="sticky top-16 z-20 border-b bg-background/90 backdrop-blur-md lg:top-20">
+        <div className="mx-auto w-full max-w-6xl px-3 py-2.5 sm:px-8">
           <Tabs value={active} onValueChange={(value) => router.push(tabs.find((tab) => tab.value === value)?.href ?? "/admin/add-product")}>
-            <TabsList className="h-10 justify-start gap-1 bg-muted/60 p-1">
+            <TabsList className="grid h-10 w-full grid-cols-4 gap-1 bg-muted/60 p-1 sm:inline-flex sm:w-auto sm:justify-start">
               {tabs.map((tab) => (
-                <TabsTrigger key={tab.value} value={tab.value} className="gap-1.5 px-3 text-xs sm:text-sm">
-                  <tab.icon size={15} />
+                <TabsTrigger key={tab.value} value={tab.value} className="min-w-0 gap-1.5 px-1 text-xs sm:px-3 sm:text-sm">
+                  <tab.icon size={15} className="hidden sm:block" />
                   <span className="hidden sm:inline">{tab.label}</span>
                   <span className="sm:hidden">{tab.short}</span>
                 </TabsTrigger>

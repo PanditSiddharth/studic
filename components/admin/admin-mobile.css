@@ -1,0 +1,100 @@
+/* Mobile fixes for the admin workspace. Everything is scoped to .admin-shell. */
+
+@media (max-width: 1023px) {
+  /* Stop wide children (editor, <pre>, long URLs) from stretching grid columns. */
+  .admin-shell .grid {
+    grid-auto-columns: minmax(0, 1fr);
+  }
+  .admin-shell .grid > * {
+    min-width: 0;
+  }
+}
+
+@media (max-width: 767px) {
+  /* Data tables become stacked cards. */
+  .admin-shell main .overflow-x-auto > table {
+    display: block;
+    min-width: 0;
+  }
+  .admin-shell main .overflow-x-auto > table > thead {
+    display: none;
+  }
+  .admin-shell main .overflow-x-auto > table > tbody {
+    display: block;
+  }
+  .admin-shell main .overflow-x-auto > table > tbody > tr {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem 1rem;
+    padding: 1rem;
+  }
+  .admin-shell main .overflow-x-auto > table > tbody > tr > td {
+    display: block;
+    min-width: 0;
+    max-width: 100%;
+    padding: 0;
+    overflow-wrap: anywhere;
+  }
+  .admin-shell main .overflow-x-auto > table > tbody > tr > td:first-child,
+  .admin-shell main .overflow-x-auto > table > tbody > tr > td:last-child {
+    width: 100%;
+  }
+
+  /* Tables that provide data-label show one labelled row per field. */
+  .admin-shell main .overflow-x-auto > table > tbody > tr > td[data-label] {
+    width: 100%;
+  }
+  .admin-shell main .overflow-x-auto > table > tbody > tr > td[data-label]::before {
+    content: attr(data-label);
+    display: block;
+    margin-bottom: 0.15rem;
+    font-size: 0.65rem;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    opacity: 0.6;
+  }
+}
+
+@media (max-width: 639px) {
+  /* Action button rows wrap instead of overflowing. */
+  .admin-shell main .flex.gap-2:not(.overflow-x-auto) {
+    flex-wrap: wrap;
+  }
+  .admin-shell main td .flex.justify-end {
+    justify-content: flex-start;
+  }
+
+  /* Card text takes a full row, actions move below it (e.g. campaigns). */
+  .admin-shell main .flex.flex-wrap.justify-between > .min-w-0.flex-1 {
+    flex-basis: 100%;
+  }
+
+  /* Create / edit forms get more usable width. */
+  .admin-shell form.max-w-6xl {
+    padding-left: 0.75rem;
+    padding-right: 0.75rem;
+  }
+
+  /* Slug fields: keep the input usable next to its URL prefix. */
+  .admin-shell form div.flex > input {
+    min-width: 0;
+  }
+  .admin-shell form div.flex > span.shrink-0.border-r {
+    max-width: 35%;
+    overflow: hidden;
+    white-space: nowrap;
+  }
+
+  /* Course curriculum rows: smaller thumbnail. */
+  .admin-shell ol > li > span.aspect-video {
+    width: 4rem;
+  }
+
+  /* 16px controls stop iOS from zooming in on focus. */
+  .admin-shell input:not([type="checkbox"]):not([type="radio"]),
+  .admin-shell select {
+    font-size: 16px;
+  }
+}
