@@ -18,6 +18,8 @@ const csp = [
     "https://accounts.google.com",
     "https://apis.google.com",
     "https://*.google.com",
+    // Cloudflare Web Analytics beacon, auto-injected by Cloudflare at the edge.
+    "https://static.cloudflareinsights.com",
     "https://quge5.com",
     "https://auqot.com", "https://ekhay.com",  "https://b3mny.com",
     "https://3nbf4.com",
