@@ -92,7 +92,7 @@ studic/
 │   │   ├── (add)/               # Add new content
 │   │   ├── (show)/              # Manage existing content
 │   │   └── make-admin/          # Admin promotion panel
-│   ├── api/                     # API routes (auth, notifications stream, payments, gated downloads)
+│   ├── api/                     # API routes (auth, notifications stream, payments + webhooks, cron, gated downloads)
 │   ├── sitemap.ts               # Database-backed public sitemap
 │   ├── robots.ts                # Crawler rules and sitemap location
 │   └── layout.tsx               # Root layout with providers
@@ -134,9 +134,10 @@ studic/
 ├── auth_config.ts               # Providers and session-cookie configuration
 ├── connectDB.ts                 # MongoDB connection
 ├── proxy.ts                     # Next.js 16 request proxy: route redirects, admin guard, rate limiting
-├── lib/                         # Shared SEO, security, rate-limit and OTP utilities
+├── lib/                         # Shared SEO, security, rate-limit, notification and OTP utilities
 ├── store.ts                     # Zustand store setup
 ├── types.ts                     # TypeScript type definitions
+├── vercel.json                  # Vercel function limits and cron schedule (not used on a VPS)
 └── tailwind.config.ts           # Tailwind configuration
 ```
 
@@ -169,7 +170,8 @@ bun install
 
 3. **Configure environment variables**
 
-Create a `.env.local` file in the project root. The following names match the application code:
+Copy `.env.example` to `.env.local` and fill it in. `.env.example` is the source of truth for
+variable names; the main groups are:
 
 ```env
 # MongoDB
@@ -181,6 +183,7 @@ NEXTAUTH_SECRET=long_random_secret
 AUTH_URL=http://localhost:3000
 NEXTAUTH_URL=http://localhost:3000
 AI_SETTINGS_ENCRYPTION_KEY=long_random_secret_for_encrypting_saved_ai_provider_keys
+SUPER_ADMIN_EMAILS=admin@example.com
 
 # OAuth providers
 AUTH_GOOGLE_ID=google_client_id
@@ -194,25 +197,27 @@ NEXT_PUBLIC_CLOUDINARY_UPLOAD_PRESET=your_unsigned_upload_preset
 CLOUDINARY_API_KEY=your_cloudinary_api_key
 CLOUDINARY_API_SECRET=your_cloudinary_api_secret
 
-# Cron protection for automatic chat media cleanup
-CRON_SECRET=long_random_cron_secret
-
 # Site and SEO
 DOMAIN=https://www.example.com
 NEXT_PUBLIC_DOMAIN=https://www.example.com
-
-# Admin/payment configuration used by the deployment
 SKEY=your_payment_key
 MID=your_payment_merchant_id
-SUPER_ADMIN_EMAILS=admin@example.com
+
+# Scheduled jobs and realtime (see "Scheduled jobs" below)
+CRON_SECRET=long_random_cron_secret
+REALTIME_POLL_MS=4000            # optional
+CHAT_REALTIME_POLL_MS=2500       # optional
+REALTIME_STREAM_SECONDS=45       # optional, SSE stream length before the client reconnects
 
 # Razorpay
 RAZORPAY_KEY_ID=your_razorpay_key_id
 RAZORPAY_KEY_SECRET=your_razorpay_key_secret
 NEXT_PUBLIC_RAZORPAY_KEY_ID=your_razorpay_key_id
+# Webhook URL: https://<domain>/api/razorpay/webhook (events: payment.captured, order.paid)
 RAZORPAY_WEBHOOK_SECRET=secret_you_set_when_creating_the_razorpay_webhook
 
 # PayU (Key Salt comes from PayU dashboard > Payment Gateway; it is NOT the webhook secret)
+# Webhook URL: https://<domain>/api/payu/webhook
 PAYU_ENV=test            # or "live"
 PAYU_KEY=your_payu_key
 PAYU_SALT=your_payu_key_salt
@@ -385,6 +390,34 @@ shared between multiple instances.
 
 ---
 
+## ⏰ Scheduled jobs
+
+Two endpoints do background work and are protected by `CRON_SECRET`:
+
+| Endpoint | Purpose |
+|----------|---------|
+| `/api/cron/notifications` | Processes queued notification jobs (push, email) |
+| `/api/cron/cleanup-chat-media` | Deletes expired chat media |
+
+Send the secret as `Authorization: Bearer <CRON_SECRET>` (the notifications endpoint also accepts
+`x-cron-secret`).
+
+- **Vercel:** schedules come from `vercel.json` (currently once a day at 00:00 UTC).
+- **VPS:** `vercel.json` crons do **not** run, so these jobs never fire unless you schedule them
+  yourself. Call the app directly on localhost so the request does not go through Cloudflare:
+
+```bash
+# crontab -e   (replace <CRON_SECRET>; the secret lives in ~/production/studic/.env)
+*/5 * * * * curl -fsS -m 55 -H "Authorization: Bearer <CRON_SECRET>" http://127.0.0.1:3107/api/cron/notifications >/dev/null
+15 0 * * *  curl -fsS -m 55 -H "Authorization: Bearer <CRON_SECRET>" http://127.0.0.1:3107/api/cron/cleanup-chat-media >/dev/null
+```
+
+Keep the secret out of shell history and world-readable files (for example, put the crontab lines
+in a script with `chmod 700`). Test once with `curl -i` and expect `200`; `401` means the secret
+does not match the one in `.env`.
+
+---
+
 ## 🌐 Self-hosted deployment (VPS + nginx + Cloudflare)
 
 Studic also runs on a plain VPS. The production layout is:
@@ -403,6 +436,7 @@ Besides the variables above, set:
   it between deployments. Without it every build gets new Server Action IDs, and visitors with an
   older cached page see `Failed to find Server Action`.
 - In MongoDB Atlas → Network Access, allow the VPS IP address.
+- Register the Razorpay and PayU webhook URLs (see the env block above) in their dashboards.
 
 ### 2. pm2
 
@@ -497,7 +531,8 @@ Apply with `sudo nginx -t && sudo systemctl reload nginx`. Port 80 and `www.` sh
 
 - SSL/TLS mode: **Full (strict)** with an Origin Certificate installed in nginx.
 - Do not use "Cache Everything" for HTML or `/api/*`; add a **Bypass cache** rule for `/api/*`.
-- Turn off Rocket Loader. Check that Bot Fight Mode does not challenge `POST /api/auth/callback/*`.
+- Turn off Rocket Loader. Check that Bot Fight Mode does not challenge `POST /api/auth/callback/*`
+  or the payment webhooks.
 - **Purge Everything** after each deploy so visitors do not get stale JS chunks.
 - Cloudflare Web Analytics injects `static.cloudflareinsights.com`; it is allowed in the CSP in
   `next.config.ts`. Disable auto-injection in Cloudflare if you do not want it.
@@ -520,6 +555,7 @@ A GitHub workflow runs `~/deploy-studic.sh` on every push to `main`. The script 
 | `Failed to find Server Action` in `pm2 logs` | Browser has a page or JS from an older build | Set a fixed `NEXT_SERVER_ACTIONS_ENCRYPTION_KEY`, purge Cloudflare cache after deploy |
 | `connect ENETUNREACH 2606:...` / `ETIMEDOUT` to external APIs | VPS has no IPv6 route | Run with `NODE_OPTIONS=--dns-result-order=ipv4first` |
 | Razorpay `401 Authentication failed` | Wrong or mismatched `RAZORPAY_KEY_ID` / `RAZORPAY_KEY_SECRET` (test vs live) | Copy both from the same Razorpay mode, no quotes or spaces |
+| Notifications/push never sent, chat media never cleaned up | Vercel crons do not run on a VPS | Add the crontab entries from "Scheduled jobs" |
 | Console: `ERR_BLOCKED_BY_CLIENT` for ad scripts | Your own ad blocker | Expected; not a site error |
 
 Useful commands:
