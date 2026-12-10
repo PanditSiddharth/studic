@@ -603,7 +603,7 @@ This project is licensed under the MIT License - see the LICENSE file for detail
 
 **Siddharth Pandit**  
 - GitHub: [@PanditSiddharth](https://github.com/PanditSiddharth)
-- Email: [contact email if desired]
+- Email: mynmss3@gmail.com
 
 ---
 
