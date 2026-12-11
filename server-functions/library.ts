@@ -23,6 +23,18 @@ const OPEN_STATUSES = ["pending"];
 
 const isAdminUser = (user: any) => user?.role === "admin" || isSuperAdminEmail(user?.email);
 
+/**
+ * The order that decides ownership for a buyer and an item. A paid order always
+ * wins, even when a newer pending/failed order exists (for example after the
+ * price changed and the buyer clicked "Buy" again). Without a paid order, the
+ * latest order is returned so pending state can still be shown.
+ */
+async function findBestOrder(filter: Record<string, unknown>) {
+  const paid = await OrderModel.findOne({ ...filter, status: { $in: PAID_STATUSES } }).sort({ createdOn: -1 });
+  if (paid) return paid;
+  return OrderModel.findOne(filter).sort({ createdOn: -1 });
+}
+
 /** IDs of published courses that bundle a given product. */
 async function coursesContainingProduct(productId: string) {
   return CourseModel.find({ products: productId, status: { $in: ["published", "unlisted"] } }).distinct("_id");
@@ -55,6 +67,9 @@ type AccessResult = {
 /**
  * Whether the signed-in user already owns an item. Used by product/course pages
  * to swap "Buy" for "Download" and by the download endpoint.
+ *
+ * Ownership depends only on the user and the item, never on the item's current
+ * price: anyone with a paid order keeps access after a price change.
  */
 export async function getItemAccess(input: ItemRef): Promise<AccessResult> {
   const session = await getSessionUser();
@@ -78,9 +93,7 @@ export async function getItemAccess(input: ItemRef): Promise<AccessResult> {
     }
 
     if (isObjectId(input.productId)) {
-      const order = await OrderModel.findOne({ buyer, product: input.productId })
-        .sort({ createdOn: -1 })
-        .select("status orderId");
+      const order = await findBestOrder({ buyer, product: input.productId });
       // A product bundled with a course is already available to its students.
       const bundled = order && PAID_STATUSES.includes(order.status)
         ? false
@@ -123,9 +136,7 @@ export async function getItemAccess(input: ItemRef): Promise<AccessResult> {
           progressPercent: enrollment.progressPercent ?? 0,
         };
       }
-      const order = await OrderModel.findOne({ buyer, course: input.courseId })
-        .sort({ createdOn: -1 })
-        .select("status orderId");
+      const order = await findBestOrder({ buyer, course: input.courseId });
       return {
         signedIn: true,
         owned: Boolean(order && PAID_STATUSES.includes(order.status)),
@@ -173,7 +184,7 @@ export async function startCheckout(input: ItemRef): Promise<CheckoutResult> {
       });
       if (!product) return { error: "This product is not available" };
 
-      const existing = await OrderModel.findOne({ buyer, product: product._id }).sort({ createdOn: -1 });
+      const existing = await findBestOrder({ buyer, product: product._id });
       if (existing && PAID_STATUSES.includes(existing.status)) {
         return { status: "granted" as const, orderId: existing.orderId, free: true };
       }
@@ -258,7 +269,7 @@ export async function startCheckout(input: ItemRef): Promise<CheckoutResult> {
         return { status: "granted" as const, enrolled: true, progressPercent: enrollment?.progressPercent ?? 0, free: true };
       }
 
-      const existing = await OrderModel.findOne({ buyer, course: course._id }).sort({ createdOn: -1 });
+      const existing = await findBestOrder({ buyer, course: course._id });
       if (existing && PAID_STATUSES.includes(existing.status)) {
         await EnrollmentModel.updateOne(
           { user: buyer, course: course._id },
