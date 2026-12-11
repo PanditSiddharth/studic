@@ -37,7 +37,12 @@ async function findBestOrder(filter: Record<string, unknown>) {
 
 /** IDs of published courses that bundle a given product. */
 async function coursesContainingProduct(productId: string) {
-  return CourseModel.find({ products: productId, status: { $in: ["published", "unlisted"] } }).distinct("_id");
+  // Products can be attached directly (`products`) or inside a titled block
+  // (`resourceGroups.products`). The course page lists both, so both must grant access.
+  return CourseModel.find({
+    $or: [{ products: productId }, { "resourceGroups.products": productId }],
+    status: { $in: ["published", "unlisted"] },
+  }).distinct("_id");
 }
 
 /** IDs of published courses that contain a given article. */
@@ -45,14 +50,26 @@ async function coursesContainingBlog(blogId: string) {
   return CourseModel.find({ content: blogId, status: { $in: ["published", "unlisted"] } }).distinct("_id");
 }
 
+/**
+ * Whether the user has access to any of the given courses: an active enrollment,
+ * or a paid course order whose enrollment row is missing. An enrollment that an
+ * administrator revoked stays revoked, even if a paid order exists.
+ */
 async function hasCourseEnrollment(userId: string, courseIds: unknown[]) {
   if (!courseIds.length) return false;
-  const enrollment = await EnrollmentModel.findOne({
+  const enrollments = await EnrollmentModel.find({
     user: userId,
     course: { $in: courseIds },
-    status: { $ne: "revoked" },
-  }).select("_id");
-  return Boolean(enrollment);
+  }).select("course status").lean();
+  if (enrollments.some((enrollment: any) => enrollment.status !== "revoked")) return true;
+
+  const revoked = new Set(enrollments.map((enrollment: any) => String(enrollment.course)));
+  const paidOrders = await OrderModel.find({
+    buyer: userId,
+    course: { $in: courseIds },
+    status: { $in: PAID_STATUSES },
+  }).select("course").lean();
+  return paidOrders.some((order: any) => !revoked.has(String(order.course)));
 }
 
 type AccessResult = {
@@ -514,7 +531,8 @@ export async function getDownloadUrl(productId: string) {
     const order = await OrderModel.findOne({ buyer: session._id, product: product._id, status: "paid" }).select("_id");
     if (order) return { url: product.fileLink };
 
-    // Products bundled with a course can be downloaded by enrolled students.
+    // Products bundled with a course (directly or in a resource group) can be
+    // downloaded by students of that course.
     const bundled = await hasCourseEnrollment(String(session._id), await coursesContainingProduct(String(product._id)));
     if (bundled) return { url: product.fileLink };
 
