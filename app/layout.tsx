@@ -136,24 +136,7 @@ export default function RootLayout({
       </head>
       <body
         className={`${geistSans.variable} ${geistMono.variable} ${tdb.variable} antialiased relative w-full h-full `}
-      >
-
-        {/*
-          Monetag ad scripts load after the page has finished loading instead of
-          racing the first paint. Same zones, same ads; they just start a moment later.
-        */}
-        <Script
-          src="https://nap5k.com/tag.min.js"
-          data-zone="12446274"
-          strategy="lazyOnload"
-        />
-
-        <Script
-          src="https://n6wxm.com/vignette.min.js"
-          data-zone="12446299"
-          strategy="lazyOnload"
-        />
-        
+      >        
         <SessionProvider >
           <NotificationProvider>
             <ThemeProvider {...themeOptions} attribute={"class"}>

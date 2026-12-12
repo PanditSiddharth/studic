@@ -20,11 +20,6 @@ const csp = [
     "https://*.google.com",
     // Cloudflare Web Analytics beacon, auto-injected by Cloudflare at the edge.
     "https://static.cloudflareinsights.com",
-    "https://quge5.com",
-    "https://auqot.com", "https://ekhay.com",  "https://b3mny.com",
-    "https://3nbf4.com",
-    "https://n6wxm.com",
-    "https://nap5k.com"
   ].join(" "),
   // accounts.google.com/gsi/style is needed for the Google Sign-In button styles
   "style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style https://*.googleapis.com",

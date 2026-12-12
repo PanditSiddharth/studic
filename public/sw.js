@@ -1,10 +1,3 @@
-self.options = {
-    "domain": "3nbf4.com",
-    "zoneId": 12446058
-}
-self.lary = ""
-importScripts('https://3nbf4.com/act/files/service-worker.min.js?r=sw')
-
 /* StudIC service worker: Web Push + notification click handling. */
 const DEFAULT_URL = "/notifications";
 const ICON = "/studic-neon-orbit-logo.png";
@@ -30,17 +23,17 @@ self.addEventListener("push", (event) => {
   const url = typeof payload.url === "string" && payload.url.startsWith("/") ? payload.url : DEFAULT_URL;
   const tag = payload.tag ? String(payload.tag).slice(0, 120) : "studic-update";
 
-  event.waitUntil(
-    self.registration.showNotification(title, {
-      body,
-      icon: payload.icon || ICON,
-      badge: payload.badge || "/favicon.ico",
-      tag,
-      renotify: true,
-      data: { url, at: Date.now() },
-      actions: [{ action: "open", title: "Open" }],
-    })
-  );
+  // event.waitUntil(
+  //   self.registration.showNotification(title, {
+  //     body,
+  //     icon: payload.icon || ICON,
+  //     badge: payload.badge || "/favicon.ico",
+  //     tag,
+  //     renotify: true,
+  //     data: { url, at: Date.now() },
+  //     actions: [{ action: "open", title: "Open" }],
+  //   })
+  // );
 });
 
 self.addEventListener("notificationclick", (event) => {
